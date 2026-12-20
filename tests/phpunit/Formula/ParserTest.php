@@ -92,4 +92,40 @@ class ParserTest extends WP_UnitTestCase {
 	public function test_character_error_beats_earlier_syntax_error(): void {
 		$this->assertSame( 'bad_character', $this->code( '1 + * 2 $' ) );
 	}
+
+	public function test_too_deep_position_is_the_21st_bracket(): void {
+		$r = Parser::parse( str_repeat( '(', 21 ) . '1' . str_repeat( ')', 21 ), array() );
+		$this->assertSame( 'too_deep', $r['code'] );
+		$this->assertSame( 21, $r['position'] );
+	}
+
+	public function test_too_deep_position_counts_a_call_bracket(): void {
+		$r = Parser::parse( 'ceil(' . str_repeat( '(', 20 ) . '1' . str_repeat( ')', 21 ), array() );
+		$this->assertSame( 'too_deep', $r['code'] );
+		$this->assertSame( 25, $r['position'] );
+	}
+
+	public function test_wrong_count_position_is_the_function_name(): void {
+		$r = Parser::parse( 'min(1)', array() );
+		$this->assertSame( 'wrong_count', $r['code'] );
+		$this->assertSame( 1, $r['position'] );
+		$r = Parser::parse( '2 + ceil(1, 2)', array() );
+		$this->assertSame( 'wrong_count', $r['code'] );
+		$this->assertSame( 5, $r['position'] );
+	}
+
+	public function test_bad_syntax_positions(): void {
+		$r = Parser::parse( '(1 + 2', array() );
+		$this->assertSame( 'bad_syntax', $r['code'] );
+		$this->assertSame( 7, $r['position'] );
+		$r = Parser::parse( '1 + * 2', array() );
+		$this->assertSame( 'bad_syntax', $r['code'] );
+		$this->assertSame( 5, $r['position'] );
+	}
+
+	public function test_positions_are_null_where_the_decision_says(): void {
+		$this->assertNull( Parser::parse( '   ', array() )['position'] );
+		$this->assertNull( Parser::parse( str_repeat( '1', 501 ), array() )['position'] );
+		$this->assertNull( Parser::parse( 'width * 2', array( 'length' ) )['position'] );
+	}
 }

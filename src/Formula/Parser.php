@@ -404,7 +404,7 @@ final class Parser {
 				$needs = 1 === $range[1] ? '1' : $range[0] . ' to ' . $range[1];
 				/* translators: 1: function name, 2: how many values it takes */
 				$text = sprintf( __( '"%1$s" takes %2$s value(s).', 'performant-quantity-calculator-for-woocommerce' ), $t['text'], $needs );
-				$this->fail( 'wrong_count', $text );
+				$this->fail( 'wrong_count', $text, $t['pos'] );
 			}
 			return array(
 				'type' => 'call',
@@ -415,6 +415,7 @@ final class Parser {
 		if ( 'pi' === $t['text'] ) {
 			return array( 'type' => 'pi' );
 		}
+		// A bare function name is reported where its bracket should be: the next token's position.
 		if ( isset( self::FUNCTIONS[ $t['text'] ] ) ) {
 			$this->syntax( $this->here() );
 		}
@@ -429,7 +430,7 @@ final class Parser {
 	 */
 	private function open(): void {
 		if ( $this->depth >= self::MAX_DEPTH ) {
-			$this->fail( 'too_deep', __( 'The formula has too many brackets inside each other.', 'performant-quantity-calculator-for-woocommerce' ) );
+			$this->fail( 'too_deep', __( 'The formula has too many brackets inside each other.', 'performant-quantity-calculator-for-woocommerce' ), $this->here() );
 		}
 		++$this->depth;
 		++$this->i;
