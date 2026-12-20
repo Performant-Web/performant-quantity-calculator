@@ -1,0 +1,13 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "Shoppers enter their measurements and get a materials list with the working shown. One click adds every item to the WooCommerce cart.",
+	"homepage": "https://performantweb.com/plugins/quantity-calculator",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"quantity-calculator",
+		"materials-calculator",
+		"building-materials",
+		"measurement-calculator"
+	]
+}
