@@ -47,6 +47,24 @@ class RequirementsTest extends WP_UnitTestCase {
 		$this->assertFalse( Requirements::are_met( '8.3.0', '6.7.2' ) );
 	}
 
+	public function test_missing_or_old_woocommerce_is_reported() {
+		foreach ( array( null, '11.1.0' ) as $version ) {
+			$unmet = Requirements::woocommerce_unmet( $version );
+			$this->assertCount( 1, $unmet, (string) $version );
+			$this->assertStringContainsString( '11.2', $unmet[0] );
+		}
+	}
+
+	public function test_supported_woocommerce_has_no_unmet_requirement() {
+		$this->assertSame( array(), Requirements::woocommerce_unmet( '11.2.0' ) );
+		$this->assertSame( array(), Requirements::woocommerce_unmet( '11.3-RC1' ) );
+	}
+
+	public function test_woocommerce_minimum_matches_the_header() {
+		$data = get_file_data( PERFQTY_FILE, array( 'wc' => 'WC requires at least' ) );
+		$this->assertSame( Requirements::MIN_WC, $data['wc'] );
+	}
+
 	public function test_plugin_header_matches_the_minimums() {
 		$data = get_plugin_data( PERFQTY_FILE, false, false );
 		$this->assertSame( Requirements::MIN_PHP, $data['RequiresPHP'] );

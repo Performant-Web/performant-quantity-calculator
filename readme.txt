@@ -17,3 +17,6 @@ Performant Quantity Calculator for WooCommerce is in development and not yet rel
 
 = 0.1.0 =
 * In development.
+* Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.
+* Uninstalling removes the calculators and the plugin's options on every site, unless "Keep data" is on; products are never touched.
+* A privacy-policy suggestion: the plugin stores nothing about shoppers.

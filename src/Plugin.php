@@ -20,6 +20,13 @@ final class Plugin {
 	private static bool $booted = false;
 
 	/**
+	 * Whether WooCommerce is active and new enough.
+	 *
+	 * @var bool
+	 */
+	private static bool $woocommerce_ready = false;
+
+	/**
 	 * Hook everything up, once.
 	 */
 	public static function boot(): void {
@@ -28,15 +35,35 @@ final class Plugin {
 		}
 		self::$booted = true;
 
-		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
-		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
-
-		CalculatorType::hook();
+		self::$woocommerce_ready = array() === Requirements::woocommerce_unmet( defined( 'WC_VERSION' ) ? (string) WC_VERSION : null );
+		if ( self::$woocommerce_ready ) {
+			self::wire();
+		} else {
+			add_action( 'admin_notices', array( Requirements::class, 'render_woocommerce_notice' ) );
+		}
 
 		/**
 		 * Fires once the plugin has booted.
 		 */
 		do_action( 'perfqty_loaded' );
+	}
+
+	/**
+	 * Whether WooCommerce is active and at least Requirements::MIN_WC. Later components use it to stay quiet.
+	 */
+	public static function woocommerce_ready(): bool {
+		return self::$woocommerce_ready;
+	}
+
+	/**
+	 * Hook up the components; only when WooCommerce is ready.
+	 */
+	private static function wire(): void {
+		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
+		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
+
+		CalculatorType::hook();
+		Lifecycle::hook();
 	}
 
 	/**

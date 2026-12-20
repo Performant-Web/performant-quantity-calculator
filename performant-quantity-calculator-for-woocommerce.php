@@ -38,4 +38,7 @@ if ( ! Performant\QuantityCalculator\Requirements::are_met( PHP_VERSION, get_blo
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\QuantityCalculator\Autoloader::register( __DIR__ . '/src' );
 
+register_activation_hook( __FILE__, array( Performant\QuantityCalculator\Lifecycle::class, 'activate' ) );
+register_deactivation_hook( __FILE__, array( Performant\QuantityCalculator\Lifecycle::class, 'deactivate' ) );
+
 add_action( 'plugins_loaded', array( Performant\QuantityCalculator\Plugin::class, 'boot' ) );
