@@ -1,0 +1,298 @@
+<?php
+/**
+ * The definition's rules, version and storage (SPEC §8 F1, §12).
+ *
+ * @package Performant\QuantityCalculator
+ */
+
+namespace Performant\QuantityCalculator\Tests;
+
+use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Definition;
+use WC_Helper_Product;
+use WC_Product_Simple;
+use WC_Product_Variable;
+use WC_Product_Variation;
+use WP_UnitTestCase;
+
+/**
+ * Covers Definition. Skips without WooCommerce.
+ */
+class DefinitionTest extends WP_UnitTestCase {
+
+	/**
+	 * Simple product id.
+	 *
+	 * @var int
+	 */
+	private int $simple;
+
+	/**
+	 * Variation id.
+	 *
+	 * @var int
+	 */
+	private int $variation;
+
+	/**
+	 * Variable product id.
+	 *
+	 * @var int
+	 */
+	private int $variable;
+
+	public function set_up(): void {
+		parent::set_up();
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not active.' );
+		}
+		$p = new WC_Product_Simple();
+		$p->set_name( 'Block' );
+		$p->set_status( 'publish' );
+		$p->save();
+		$this->simple = $p->get_id();
+
+		$v = new WC_Product_Variable();
+		$v->set_name( 'Corner' );
+		$v->set_status( 'publish' );
+		$attr = new \WC_Product_Attribute();
+		$attr->set_name( 'Angle' );
+		$attr->set_options( array( '90', '45' ) );
+		$attr->set_visible( true );
+		$attr->set_variation( true );
+		$v->set_attributes( array( $attr ) );
+		$v->save();
+		$var = new WC_Product_Variation();
+		$var->set_parent_id( $v->get_id() );
+		$var->set_attributes( array( 'angle' => '90' ) );
+		$var->set_status( 'publish' );
+		$var->save();
+		$this->variation = $var->get_id();
+		$this->variable  = $v->get_id();
+	}
+
+	private function wall(): array {
+		$in = fn( $k, $min, $max, $whole = false, $def = null ) => array(
+			'key'     => $k,
+			'label'   => ucfirst( $k ),
+			'unit'    => 'ft',
+			'min'     => $min,
+			'max'     => $max,
+			'whole'   => $whole,
+			'default' => $def,
+		);
+		$ln = fn( $id, $f ) => array(
+			'product_id' => $id,
+			'formula'    => $f,
+		);
+		return array(
+			'waste'  => 10,
+			'inputs' => array( $in( 'length', 1, 1000 ), $in( 'height', 1, 40 ), $in( 'openings', 0, 10000, false, 0 ), $in( 'corners', 0, 100, true, 4 ) ),
+			'lines'  => array(
+				$ln( $this->simple, '(length * height - openings) / 5.33' ),
+				$ln( $this->variation, 'corners * ceil(height / 1.33)' ),
+				$ln( $this->simple, 'length * 3 / 20' ) + array( 'multiple' => 10 ),
+				$ln( $this->simple, '(length * height - openings) / 750' ) + array( 'waste' => false ),
+			),
+		);
+	}
+
+	private function errors( array $def ): array {
+		$r = Definition::check( $def );
+		$this->assertFalse( $r['ok'] );
+		return $r['errors'];
+	}
+
+	public function test_wall_is_valid_and_stored() {
+		$r = Definition::check( $this->wall() );
+		$this->assertTrue( $r['ok'] );
+		$id = self::factory()->post->create( array( 'post_type' => CalculatorType::POST_TYPE ) );
+		update_post_meta( $id, CalculatorType::META_DRAFT, 'x' );
+		update_post_meta( $id, CalculatorType::META_FAILURE, 'x' );
+		Definition::store( $id, $r['definition'] );
+		$stored = Definition::load( $id );
+		$this->assertCount( 4, $stored['inputs'] );
+		$this->assertCount( 4, $stored['lines'] );
+		$this->assertSame( 12, strlen( get_post_meta( $id, CalculatorType::META_VERSION, true ) ) );
+		$this->assertSame( '', get_post_meta( $id, CalculatorType::META_DRAFT, true ) );
+		$this->assertSame( '', get_post_meta( $id, CalculatorType::META_FAILURE, true ) );
+	}
+
+	public function test_empty_and_caps() {
+		$e = $this->errors( array() );
+		$this->assertSame( 'Add at least one input.', $e['inputs'] );
+		$this->assertSame( 'Add at least one item.', $e['lines'] );
+		$d           = $this->wall();
+		$d['inputs'] = array_fill( 0, 13, $d['inputs'][0] );
+		$d['lines']  = array_fill( 0, 21, $d['lines'][0] );
+		$e           = $this->errors( $d );
+		$this->assertSame( 'A calculator can have 12 inputs.', $e['inputs'] );
+		$this->assertSame( 'A calculator can have 20 items.', $e['lines'] );
+	}
+
+	public function test_keys() {
+		$d                     = $this->wall();
+		$d['inputs'][0]['key'] = 'Bad';
+		$d['inputs'][1]['key'] = 'ceil';
+		$d['inputs'][3]['key'] = 'openings';
+		$e                     = $this->errors( $d );
+		$this->assertSame( 'Use a lower-case letter, then letters, digits or underscores, 20 at most.', $e['inputs.0.key'] );
+		$this->assertSame( '"ceil" is a reserved word. Choose another key.', $e['inputs.1.key'] );
+		$this->assertSame( 'Two inputs use the key "openings".', $e['inputs.3.key'] );
+	}
+
+	public function test_duplicate_key_on_second() {
+		$d                     = $this->wall();
+		$d['inputs'][1]['key'] = 'length';
+		$e                     = $this->errors( $d );
+		$this->assertSame( 'Two inputs use the key "length".', $e['inputs.1.key'] );
+		$this->assertArrayNotHasKey( 'inputs.0.key', $e );
+	}
+
+	public function test_label_range_default_and_limits() {
+		$d                         = $this->wall();
+		$d['inputs'][0]['label']   = '';
+		$d['inputs'][1]['min']     = 40;
+		$d['inputs'][2]['default'] = 20000;
+		$d['inputs'][3]['default'] = 2.5;
+		$d['inputs'][0]['unit']    = str_repeat( 'a', 21 );
+		$e                         = $this->errors( $d );
+		$this->assertSame( 'Enter a label.', $e['inputs.0.label'] );
+		$this->assertSame( 'The smallest value must be less than the largest.', $e['inputs.1.min'] );
+		$this->assertSame( 'The default must be between the smallest and largest values.', $e['inputs.2.default'] );
+		$this->assertSame( 'The default must be between the smallest and largest values.', $e['inputs.3.default'] );
+		$this->assertSame( '20 characters at most.', $e['inputs.0.unit'] );
+	}
+
+	public function test_line_rules() {
+		$d                         = $this->wall();
+		$d['lines'][0]['multiple'] = 0;
+		$d['lines'][1]['label']    = str_repeat( 'a', 81 );
+		$d['waste']                = 50.5;
+		$d['note']                 = str_repeat( 'a', 301 );
+		$e                         = $this->errors( $d );
+		$this->assertSame( 'Enter a whole number from 1 to 10,000.', $e['lines.0.multiple'] );
+		$this->assertSame( '80 characters at most.', $e['lines.1.label'] );
+		$this->assertSame( 'Enter a percentage from 0 to 50.', $e['waste'] );
+		$this->assertSame( '300 characters at most.', $e['note'] );
+		$d          = $this->wall();
+		$d['waste'] = '1.234';
+		$this->assertSame( 'Enter a percentage from 0 to 50.', $this->errors( $d )['waste'] );
+	}
+
+	public function test_products() {
+		$refused = 'Choose a simple product or one variation.';
+		$draft   = new WC_Product_Simple();
+		$draft->set_status( 'draft' );
+		$draft->save();
+		$group = new \WC_Product_Grouped();
+		$group->set_status( 'publish' );
+		$group->save();
+		$d = $this->wall();
+		foreach ( array( $this->variable, $group->get_id(), $draft->get_id(), 0 ) as $i => $id ) {
+			$d['lines'][ $i ]['product_id'] = $id;
+		}
+		$e = $this->errors( $d );
+		foreach ( array( 0, 1, 2, 3 ) as $i ) {
+			$this->assertSame( $refused, $e[ "lines.$i.product_id" ] );
+		}
+	}
+
+	public function test_open_attribute() {
+		$var = wc_get_product( $this->variation );
+		$var->set_attributes( array( 'angle' => '' ) );
+		$var->save();
+		$d                           = $this->wall();
+		$d['lines'][0]['product_id'] = $this->variation;
+		$this->assertSame(
+			'This variation leaves an attribute open. Choose a variation with every attribute set.',
+			$this->errors( $d )['lines.0.product_id']
+		);
+	}
+
+	public function test_formulas() {
+		$d = $this->wall();
+		foreach ( array( "system('ls')", '$x', 'length ^ 2', '1e3', 'width * 2' ) as $i => $f ) {
+			$d['lines'][ $i % 4 ]['formula'] = $f;
+			$codes[]                         = $f;
+		}
+		$expected = array(
+			"system('ls')" => 'bad_character',
+			'$x'           => 'bad_character',
+			'length ^ 2'   => 'bad_character',
+			'1e3'          => 'bad_syntax',
+			'width * 2'    => 'unknown_name',
+		);
+		foreach ( $expected as $f => $code ) {
+			$d['lines'][0]['formula'] = $f;
+			$parsed                   = \Performant\QuantityCalculator\Formula\Parser::parse( $f, array( 'length' ) );
+			$this->assertSame( $code, $parsed['code'] );
+			$this->assertSame( $parsed['message'], $this->errors( $d )['lines.0.formula'] );
+		}
+	}
+
+	public function test_three_errors() {
+		$d                         = $this->wall();
+		$d['inputs'][0]['label']   = '';
+		$d['lines'][0]['formula']  = '';
+		$d['lines'][1]['multiple'] = 0;
+		$this->assertCount( 3, $this->errors( $d ) );
+	}
+
+	public function test_version() {
+		$base                     = Definition::check( $this->wall() )['definition'];
+		$v                        = Definition::version( $base['inputs'] );
+		$d                        = $this->wall();
+		$d['lines'][0]['formula'] = 'length';
+		$d['note']                = 'x';
+		$d['waste']               = 20;
+		$this->assertSame( $v, Definition::version( Definition::check( $d )['definition']['inputs'] ) );
+		foreach ( array( 'unit', 'help' ) as $f ) {
+			$d                    = $this->wall();
+			$d['inputs'][0][ $f ] = 'zz';
+			$this->assertNotSame( $v, Definition::version( Definition::check( $d )['definition']['inputs'] ), $f );
+		}
+		$d           = $this->wall();
+		$d['inputs'] = array( $d['inputs'][1], $d['inputs'][0], $d['inputs'][2], $d['inputs'][3] );
+		$this->assertNotSame( $v, Definition::version( Definition::check( $d )['definition']['inputs'] ) );
+	}
+
+	public function test_defaults_and_sanitising() {
+		$d = array(
+			'inputs' => array(
+				array(
+					'key'   => 'a',
+					'label' => '<b>Block</b>',
+				),
+			),
+			'lines'  => array(
+				array(
+					'product_id' => $this->simple,
+					'formula'    => 'a',
+				),
+			),
+		);
+		$r = Definition::check( $d )['definition'];
+		$this->assertSame( 'Block', $r['inputs'][0]['label'] );
+		$this->assertSame( 0.0, $r['inputs'][0]['min'] );
+		$this->assertSame( 100000.0, $r['inputs'][0]['max'] );
+		$this->assertNull( $r['inputs'][0]['default'] );
+		$this->assertSame( 1, $r['lines'][0]['multiple'] );
+		$this->assertTrue( $r['lines'][0]['waste'] );
+		$this->assertSame( 0.0, $r['waste'] );
+	}
+
+	public function test_drafts() {
+		$id  = self::factory()->post->create( array( 'post_type' => CalculatorType::POST_TYPE ) );
+		$def = Definition::check( $this->wall() )['definition'];
+		Definition::store( $id, $def );
+		$version = get_post_meta( $id, CalculatorType::META_VERSION, true );
+		Definition::store_draft( $id, array( 'waste' => 5 ) );
+		$this->assertEquals( $def, Definition::load( $id ) );
+		$this->assertSame( $version, get_post_meta( $id, CalculatorType::META_VERSION, true ) );
+		$this->assertNotSame( '', get_post_meta( $id, CalculatorType::META_DRAFT, true ) );
+		Definition::discard_draft( $id );
+		$this->assertSame( '', get_post_meta( $id, CalculatorType::META_DRAFT, true ) );
+		$this->assertEquals( $def, Definition::load( $id ) );
+	}
+}
