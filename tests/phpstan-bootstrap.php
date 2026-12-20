@@ -47,8 +47,33 @@ class WC_Product {
 	public function get_stock_quantity(): ?int {
 		return null;
 	}
+	public function get_id(): int {
+		return 0;
+	}
 }
-class WC_Product_Variation extends WC_Product {}
+class WC_Product_Variation extends WC_Product {
+	/** @return array<string, string> */
+	public function get_variation_attributes(): array {
+		return array();
+	}
+}
+class WC_Cart {
+	/**
+	 * @param array<string, string> $variation
+	 * @param array<string, mixed>  $cart_item_data
+	 */
+	public function add_to_cart( int $product_id = 0, int $quantity = 1, int $variation_id = 0, array $variation = array(), array $cart_item_data = array() ): string|false {
+		return $product_id > 0 ? (string) $quantity . (string) $variation_id . (string) count( $variation ) . (string) count( $cart_item_data ) : false;
+	}
+}
+/** @return array<int|string, mixed> */
+function wc_get_notices( string $notice_type = '' ): array {
+	return '' === $notice_type ? array() : array();
+}
+/** @param array<int|string, mixed> $notices */
+function wc_set_notices( array $notices ): void {
+	unset( $notices );
+}
 function wc_get_product( int $id ): WC_Product|false {
 	return $id > 0 ? new WC_Product() : false;
 }
@@ -78,6 +103,7 @@ class WC_Countries {
 }
 class WC_Stub {
 	public WC_Countries $countries;
+	public ?WC_Cart $cart = null;
 }
 function WC(): WC_Stub {
 	return new WC_Stub();
