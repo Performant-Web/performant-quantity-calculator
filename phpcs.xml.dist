@@ -6,6 +6,7 @@
 	<file>uninstall.php</file>
 	<file>src</file>
 	<file>tests/phpunit</file>
+	<file>tests/fixtures/calculators</file>
 
 	<arg name="extensions" value="php"/>
 	<arg name="colors"/>
@@ -47,6 +48,11 @@
 
 	<!-- Test method names follow PHPUnit, not WordPress naming. -->
 	<rule ref="WordPress.NamingConventions.ValidFunctionName">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+
+	<!-- Exception messages in dev-only code are read by developers, never printed on a page. -->
+	<rule ref="WordPress.Security.EscapeOutput.ExceptionNotEscaped">
 		<exclude-pattern>/tests/*</exclude-pattern>
 	</rule>
 </ruleset>
