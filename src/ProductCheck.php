@@ -212,7 +212,7 @@ final class ProductCheck {
 	 * @param int $id Product id.
 	 * @return WC_Product|false
 	 */
-	private function product( int $id ) {
+	public function product( int $id ) {
 		if ( $id < 1 ) {
 			return false;
 		}
