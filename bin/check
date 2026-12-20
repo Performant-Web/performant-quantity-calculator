@@ -443,6 +443,18 @@ check_baselines() {
 	if [ "$FAILED" = 0 ]; then check_e2e "${specs[@]}"; fi
 }
 
+# SPEC §12, Must never 4: no formula is run as code. Scans src/ on the host (no stack needed).
+check_no_eval() {
+	local start=$SECONDS hits
+	hits="$(grep -rnE "(^|[^A-Za-z0-9_>:])(eval|create_function)[[:space:]]*\(|(^|[^A-Za-z0-9_>:])assert[[:space:]]*\([[:space:]]*['\"]" --include='*.php' src 2>/dev/null || true)"
+	printf '%s\n' "$hits" >"$LOGS/no-eval.log"
+	if [ -z "$hits" ]; then
+		report PASS "No eval" "src/ has no eval(, create_function( or assert( with a string" "$((SECONDS - start))"
+	else
+		report FAIL "No eval" "$(printf '%s' "$hits" | head -n1 | cut -c1-110)" "$((SECONDS - start))"
+	fi
+}
+
 # --- Run -------------------------------------------------------------------------
 
 main() {
@@ -455,6 +467,7 @@ main() {
 	rm -rf "$LOGS"
 	mkdir -p "$LOGS"
 	offset="$(debug_log_size)"
+	check_no_eval
 
 	if [ "$MODE" = baselines ]; then
 		check_baselines

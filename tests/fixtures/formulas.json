@@ -1,0 +1,488 @@
+[
+ {
+  "formula": "1 + 2",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": "plus"
+ },
+ {
+  "formula": "5 - 2",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": "minus"
+ },
+ {
+  "formula": "3 * 4",
+  "inputs": {},
+  "value": 12,
+  "error": null,
+  "note": "times"
+ },
+ {
+  "formula": "8 / 4",
+  "inputs": {},
+  "value": 2,
+  "error": null,
+  "note": "divide"
+ },
+ {
+  "formula": "2 + 3 * 4",
+  "inputs": {},
+  "value": 14,
+  "error": null,
+  "note": "precedence"
+ },
+ {
+  "formula": "10 - 4 - 3",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": "left associative"
+ },
+ {
+  "formula": "length * -2",
+  "inputs": {
+   "length": 5,
+   "width": 4
+  },
+  "value": -10,
+  "error": null,
+  "note": "leading minus"
+ },
+ {
+  "formula": "2 - -3",
+  "inputs": {},
+  "value": 5,
+  "error": null,
+  "note": "minus a negative"
+ },
+ {
+  "formula": "-length",
+  "inputs": {
+   "length": 5,
+   "width": 4
+  },
+  "value": -5,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "(length + width) * 2",
+  "inputs": {
+   "length": 5,
+   "width": 4
+  },
+  "value": 18,
+  "error": null,
+  "note": "brackets"
+ },
+ {
+  "formula": "((length))",
+  "inputs": {
+   "length": 5,
+   "width": 4
+  },
+  "value": 5,
+  "error": null,
+  "note": "redundant brackets"
+ },
+ {
+  "formula": "(length * width - 2) / 5.33",
+  "inputs": {
+   "length": 5,
+   "width": 4
+  },
+  "value": 3.3771106941838647,
+  "error": null,
+  "note": "room formula"
+ },
+ {
+  "formula": "ceil(2.1)",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "floor(2.9)",
+  "inputs": {},
+  "value": 2,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "round(2.5)",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "round(-2.5)",
+  "inputs": {},
+  "value": -3,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "abs(-4)",
+  "inputs": {},
+  "value": 4,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "sqrt(16)",
+  "inputs": {},
+  "value": 4,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "min(3, 1, 2)",
+  "inputs": {},
+  "value": 1,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "max(3, 1, 2)",
+  "inputs": {},
+  "value": 3,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "pi * 2",
+  "inputs": {},
+  "value": 6.283185307179586,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "min(1,2)",
+  "inputs": {},
+  "value": 1,
+  "error": null,
+  "note": "min 2 values"
+ },
+ {
+  "formula": "max(1,2,3,4,5,6,7,8,9,10)",
+  "inputs": {},
+  "value": 10,
+  "error": null,
+  "note": "max 10 values"
+ },
+ {
+  "formula": "111111111111111",
+  "inputs": {},
+  "value": 111111111111111.0,
+  "error": null,
+  "note": "15-char number"
+ },
+ {
+  "formula": "0.5 + 0.25",
+  "inputs": {},
+  "value": 0.75,
+  "error": null,
+  "note": ""
+ },
+ {
+  "formula": "1.1111111111111",
+  "inputs": {},
+  "value": 1.1111111111111,
+  "error": null,
+  "note": "15 chars with a point"
+ },
+ {
+  "formula": "((((((((((((((((((((1))))))))))))))))))))",
+  "inputs": {},
+  "value": 1,
+  "error": null,
+  "note": "nesting 20"
+ },
+ {
+  "formula": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+  "inputs": {},
+  "value": 100,
+  "error": null,
+  "note": "199 tokens"
+ },
+ {
+  "formula": "1",
+  "inputs": {},
+  "value": 1,
+  "error": null,
+  "note": "plain"
+ },
+ {
+  "formula": "1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   ",
+  "inputs": {},
+  "value": 1,
+  "error": null,
+  "note": "500 characters"
+ },
+ {
+  "formula": "1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ",
+  "inputs": {},
+  "value": null,
+  "error": "too_long",
+  "note": "501 characters"
+ },
+ {
+  "formula": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+  "inputs": {},
+  "value": null,
+  "error": "too_long",
+  "note": "201 tokens"
+ },
+ {
+  "formula": "   ",
+  "inputs": {},
+  "value": null,
+  "error": "empty",
+  "note": ""
+ },
+ {
+  "formula": "",
+  "inputs": {},
+  "value": null,
+  "error": "empty",
+  "note": ""
+ },
+ {
+  "formula": "system('ls')",
+  "inputs": {},
+  "value": null,
+  "error": "bad_character",
+  "note": "quote at 8"
+ },
+ {
+  "formula": "$x",
+  "inputs": {},
+  "value": null,
+  "error": "bad_character",
+  "note": ""
+ },
+ {
+  "formula": "length ^ 2",
+  "inputs": {
+   "length": 1
+  },
+  "value": null,
+  "error": "bad_character",
+  "note": ""
+ },
+ {
+  "formula": "Length",
+  "inputs": {
+   "length": 1
+  },
+  "value": null,
+  "error": "bad_character",
+  "note": "upper case"
+ },
+ {
+  "formula": "1e3",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "--2",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "+2",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "5.",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": ".5",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "ceil",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "(1 + 2",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "1 +",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "1, 2",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "1 2",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "()",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "1111111111111111",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": "16-char number"
+ },
+ {
+  "formula": "111111111111111.1",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": "17 chars"
+ },
+ {
+  "formula": "width * 2",
+  "inputs": {
+   "length": 1,
+   "height": 1
+  },
+  "value": null,
+  "error": "unknown_name",
+  "note": ""
+ },
+ {
+  "formula": "foo(2)",
+  "inputs": {},
+  "value": null,
+  "error": "unknown_name",
+  "note": ""
+ },
+ {
+  "formula": "pi(2)",
+  "inputs": {},
+  "value": null,
+  "error": "unknown_name",
+  "note": ""
+ },
+ {
+  "formula": "length(2)",
+  "inputs": {
+   "length": 1
+  },
+  "value": null,
+  "error": "unknown_name",
+  "note": ""
+ },
+ {
+  "formula": "min(1)",
+  "inputs": {},
+  "value": null,
+  "error": "wrong_count",
+  "note": ""
+ },
+ {
+  "formula": "min(1,1,1,1,1,1,1,1,1,1,1)",
+  "inputs": {},
+  "value": null,
+  "error": "wrong_count",
+  "note": "11 values"
+ },
+ {
+  "formula": "ceil(1, 2)",
+  "inputs": {},
+  "value": null,
+  "error": "wrong_count",
+  "note": ""
+ },
+ {
+  "formula": "abs()",
+  "inputs": {},
+  "value": null,
+  "error": "bad_syntax",
+  "note": ""
+ },
+ {
+  "formula": "(((((((((((((((((((((1)))))))))))))))))))))",
+  "inputs": {},
+  "value": null,
+  "error": "too_deep",
+  "note": "nesting 21"
+ },
+ {
+  "formula": "1 + $ + ",
+  "inputs": {},
+  "value": null,
+  "error": "bad_character",
+  "note": "char beats earlier syntax error"
+ },
+ {
+  "formula": "1 / 0",
+  "inputs": {},
+  "value": null,
+  "error": "division_by_zero",
+  "note": ""
+ },
+ {
+  "formula": "1 / (2 - 2)",
+  "inputs": {},
+  "value": null,
+  "error": "division_by_zero",
+  "note": ""
+ },
+ {
+  "formula": "sqrt(-1)",
+  "inputs": {},
+  "value": null,
+  "error": "sqrt_negative",
+  "note": ""
+ },
+ {
+  "formula": "10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000 * 10000000000",
+  "inputs": {},
+  "value": null,
+  "error": "too_large",
+  "note": ""
+ },
+ {
+  "formula": "-1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+  "inputs": {},
+  "value": 98,
+  "error": null,
+  "note": "200 tokens"
+ }
+]
