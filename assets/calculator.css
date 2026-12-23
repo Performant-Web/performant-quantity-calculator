@@ -14,6 +14,8 @@
 .perfqty-results table{width:100%}
 .perfqty-results th,.perfqty-results td{text-align:start;padding:.5em}
 .perfqty-results.perfqty-stale{opacity:.5}
+.perfqty-added{margin-block-end:1em}
+.perfqty-lines{margin:0 0 .5em;padding-inline-start:1.25em}
 .perfqty-status{margin:0 0 .5em}
 .perfqty-working{display:block;opacity:.8}
 @media (max-width:599px){

@@ -87,7 +87,7 @@ function drawList( region, answer, labels ) {
 	}
 	region.appendChild( perfqtyEl( 'p', answer.note, 'perfqty-note' ) );
 }
-/* global perfqtyLabels, drawList */
+/* global perfqtyLabels, drawList, perfqtyEl */
 /*
  * The front-end calculator (SPEC §8 F3 and F4): sets up each form on the page, asks POST /calculate
  * for the list and shows every state of F4's table. Nothing is sent on page load or before the shopper types.
@@ -150,6 +150,27 @@ function perfqtyFieldMarkup( input, prefix ) {
 	return field;
 }
 
+function perfqtyHeaders( root ) {
+	const headers = { 'Content-Type': 'application/json' };
+	if ( root.dataset.perfqtyNonce ) {
+		headers[ 'X-WP-Nonce' ] = root.dataset.perfqtyNonce;
+	}
+	return headers;
+}
+
+/* Tells a mini-cart on the page that the cart changed; see assets/src/README.md for why these events. */
+function perfqtyCartChanged() {
+	document.body.dispatchEvent(
+		new CustomEvent( 'wc-blocks_added_to_cart', {
+			bubbles: true,
+			detail: { preserveCartData: false },
+		} )
+	);
+	if ( window.jQuery ) {
+		window.jQuery( document.body ).trigger( 'wc_fragment_refresh' );
+	}
+}
+
 function perfqtySetup( root ) {
 	const labels = perfqtyLabels;
 	const listLabels = perfqtyListLabels( labels );
@@ -162,6 +183,7 @@ function perfqtySetup( root ) {
 		abort: null,
 		last: null,
 		listed: false,
+		cartAbort: null,
 	};
 
 	const inputs = () => Array.from( form.querySelectorAll( 'input' ) );
@@ -279,6 +301,97 @@ function perfqtySetup( root ) {
 			message( labels.unreachable, labels.retry, retry );
 		}
 	};
+	const line = ( item, reason ) => {
+		const li = document.createElement( 'li' );
+		li.textContent =
+			item.quantity +
+			' \u00d7 ' +
+			item.label +
+			( reason ? ': ' + item.reason : '' );
+		return li;
+	};
+	const group = ( box, heading, items, reason ) => {
+		if ( ! items.length ) {
+			return;
+		}
+		box.appendChild( perfqtyEl( 'p', heading, 'perfqty-status' ) );
+		const ul = perfqtyEl( 'ul', '', 'perfqty-lines' );
+		items.forEach( ( item ) => ul.appendChild( line( item, reason ) ) );
+		box.appendChild( ul );
+	};
+	const showAdded = ( answer ) => {
+		const added = Array.isArray( answer.added ) ? answer.added : [];
+		const not = Array.isArray( answer.not_added ) ? answer.not_added : [];
+		const box = perfqtyEl( 'div', '', 'perfqty-added' );
+		group( box, labels.added, added, false );
+		group( box, labels.notAdded, not, true );
+		if ( answer.cart_url ) {
+			const link = perfqtyEl( 'a', labels.viewCart );
+			link.href = answer.cart_url;
+			box.appendChild( link );
+		}
+		clearAdded();
+		region.insertBefore( box, region.firstChild );
+		if ( added.length ) {
+			perfqtyCartChanged();
+		}
+	};
+	const clearAdded = () => {
+		region.querySelectorAll( '.perfqty-added' ).forEach( ( e ) => {
+			e.remove();
+		} );
+	};
+	const addToCart = () => {
+		if ( ! state.last || add.disabled ) {
+			return;
+		}
+		const body = state.last;
+		const abort = new AbortController();
+		state.cartAbort = abort;
+		add.disabled = true;
+		fetch( root.dataset.perfqtyRest + 'cart', {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: perfqtyHeaders( root ),
+			body: JSON.stringify( body ),
+			signal: abort.signal,
+		} )
+			.then( ( res ) =>
+				res
+					.json()
+					.catch( () => ( {} ) )
+					.then( ( data ) => {
+						if ( state.cartAbort !== abort ) {
+							return;
+						}
+						if ( res.ok ) {
+							showAdded( data );
+						} else if (
+							res.status === 409 &&
+							data.code === 'perfqty_nothing_to_add'
+						) {
+							clearAdded();
+							const box = perfqtyEl( 'div', '', 'perfqty-added' );
+							box.appendChild(
+								perfqtyEl( 'p', labels.nothingToAdd )
+							);
+							region.insertBefore( box, region.firstChild );
+						} else {
+							failure( res, data );
+							return;
+						}
+						add.disabled = ! state.listed || isStale();
+					} )
+			)
+			.catch( () => {
+				if ( state.cartAbort === abort ) {
+					message( labels.unreachable, labels.retry, () =>
+						send( state.last )
+					);
+				}
+			} );
+	};
+	const isStale = () => region.classList.contains( 'perfqty-stale' );
 	const send = ( body ) => {
 		clearTimeout( state.timer );
 		if ( state.abort ) {
@@ -290,14 +403,11 @@ function perfqtySetup( root ) {
 		clearErrors();
 		message( labels.working );
 		region.setAttribute( 'aria-busy', 'true' );
-		const headers = { 'Content-Type': 'application/json' };
-		if ( root.dataset.perfqtyNonce ) {
-			headers[ 'X-WP-Nonce' ] = root.dataset.perfqtyNonce;
-		}
+		state.cartAbort = null;
 		fetch( root.dataset.perfqtyRest + 'calculate', {
 			method: 'POST',
 			credentials: 'same-origin',
-			headers,
+			headers: perfqtyHeaders( root ),
 			body: JSON.stringify( body ),
 			signal: abort.signal,
 		} )
@@ -334,6 +444,7 @@ function perfqtySetup( root ) {
 	const complete = () => inputs().every( ( i ) => i.value !== '' );
 
 	inputs().forEach( perfqtyPrepareField );
+	add.addEventListener( 'click', addToCart );
 	form.addEventListener( 'input', () => {
 		clearTimeout( state.timer );
 		if ( state.listed ) {

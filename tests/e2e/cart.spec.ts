@@ -1,0 +1,114 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect, type Page } from '@wordpress/e2e-test-utils-playwright';
+import { pageCache, testsCli } from './utils/debug-log';
+
+const wp = ( ...args: string[] ) => execFileSync( 'wp', args, { stdio: 'inherit' } );
+const fixture = ( name: string ) => path.join( __dirname, 'fixtures', name );
+const WIDGET = 'wp-content/mu-plugins/perfqty-cart-widget.php';
+
+async function pageLink( requestUtils: any, title: string ): Promise<string> {
+	const pages = ( await requestUtils.rest( { path: '/wp/v2/pages', params: { search: title, per_page: 20 } } ) ) as { title: { rendered: string }; link: string }[];
+	return pages.find( ( p ) => p.title.rendered === title )!.link;
+}
+
+async function fillWall( page: Page, values: Record<string, string> ) {
+	for ( const [ label, value ] of Object.entries( values ) ) {
+		await page.getByLabel( label ).fill( value );
+	}
+}
+
+const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' };
+const LINES = [ '62 × Standard block', '28 × Corner block', '10 × Rebar', '1 × Adhesive' ];
+
+async function addWorked( page: Page, link: string ) {
+	await page.goto( link );
+	await fillWall( page, WORKED );
+	await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+	await page.getByRole( 'button', { name: 'Add 4 items to cart' } ).click();
+	await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+}
+
+test.describe( 'Add to cart', () => {
+	test.beforeAll( () => {
+		wp( 'eval-file', fixture( 'seed-calculators.php' ) );
+		testsCli( `mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-quantity-calculator-for-woocommerce/tests/e2e/fixtures/cart-widget.php ${ WIDGET }` );
+		wp( 'eval-file', fixture( 'cart-pages.php' ) );
+	} );
+	test.afterAll( () => testsCli( `rm -f ${ WIDGET }` ) );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+		wp( 'eval', 'global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->prefix}woocommerce_sessions" ); delete_metadata( "user", 0, "_woocommerce_persistent_cart_1", "", true );' );
+	} );
+
+	test( 'the list goes into the block cart and the shortcode cart', async ( { page, requestUtils } ) => {
+		const posts: string[] = [];
+		page.on( 'request', ( r ) => r.method() === 'POST' && r.url().includes( '/cart' ) && posts.push( r.url() ) );
+		await addWorked( page, await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		expect( posts ).toHaveLength( 1 );
+		const added = page.locator( '.perfqty-added' );
+		for ( const line of LINES ) {
+			await expect( added ).toContainText( line );
+		}
+		await expect( added.getByRole( 'link', { name: 'View cart' } ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+
+		await added.getByRole( 'link', { name: 'View cart' } ).click();
+		await expect( page.getByText( 'Standard block' ).first() ).toBeVisible();
+		await expect( page.getByText( 'Corner block' ).first() ).toBeVisible();
+		await expect( page.getByText( 'Rebar' ).first() ).toBeVisible();
+		await expect( page.getByText( 'Adhesive' ).first() ).toBeVisible();
+		await expect( page.getByText( '$592.99' ).first() ).toBeVisible();
+
+		await page.goto( await pageLink( requestUtils, 'Cart shortcode test' ) );
+		await expect( page.locator( '.cart_item' ) ).toHaveCount( 4 );
+		await expect( page.locator( '.cart-subtotal' ) ).toContainText( '$592.99' );
+	} );
+
+	test( 'short stock adds what it can and names the rest', async ( { page, requestUtils } ) => {
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, { ...WORKED, 'Wall length': '400' } );
+		await page.getByRole( 'button', { name: 'Add 3 of 4 items to cart' } ).click();
+		await expect( page.getByText( 'Not added:' ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-added' ) ).toContainText( '70 × Rebar' );
+		await expect( page.locator( '.perfqty-added' ) ).toContainText( 'Only 40 in stock' );
+		await page.goto( await pageLink( requestUtils, 'Cart shortcode test' ) );
+		await expect( page.locator( '.cart_item' ) ).toHaveCount( 3 );
+		await expect( page.locator( '.cart_item', { hasText: 'Rebar' } ) ).toHaveCount( 0 );
+	} );
+
+	test.describe( 'behind a page cache', () => {
+		test.use( { storageState: { cookies: [], origins: [] } } );
+		test.beforeEach( () => pageCache( 'on' ) );
+		test.afterEach( () => pageCache( 'off' ) );
+
+		test( 'a logged-out shopper adds the list from a cached page', async ( { page, requestUtils } ) => {
+			await addWorked( page, await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+			await page.goto( await pageLink( requestUtils, 'Cart shortcode test' ) );
+			await expect( page.locator( '.cart_item' ) ).toHaveCount( 4 );
+		} );
+	} );
+
+	for ( const [ title, count ] of [
+		[ 'Mini-cart test', '.wc-block-mini-cart__badge' ],
+		[ 'Cart widget test', '.widget_shopping_cart_content .cart_list .mini_cart_item' ],
+	] ) {
+		test( `${ title }: the count changes without a reload`, async ( { page, requestUtils } ) => {
+			await page.goto( await pageLink( requestUtils, title ) );
+			let loads = 0;
+			page.on( 'load', () => loads++ );
+			const shown = page.locator( count ).first();
+			await fillWall( page, WORKED );
+			await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+			await page.getByRole( 'button', { name: 'Add 4 items to cart' } ).click();
+			await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+			if ( title === 'Mini-cart test' ) {
+				await expect( shown ).toHaveText( '101' );
+			} else {
+				await expect( page.locator( count ) ).toHaveCount( 4 );
+			}
+			expect( loads ).toBe( 0 );
+		} );
+	}
+} );
