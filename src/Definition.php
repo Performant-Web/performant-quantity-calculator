@@ -16,9 +16,10 @@ use WC_Product_Variation;
  */
 final class Definition {
 
-	private const MAX_INPUTS = 12;
-	private const MAX_LINES  = 20;
-	private const BOUND      = 1000000000;
+	// Public: the editor script gets these as its caps, and Calculation reads MAX_LINES, so they cannot drift (SPEC §9).
+	public const MAX_INPUTS = 12;
+	public const MAX_LINES  = 20;
+	private const BOUND     = 1000000000;
 
 	/**
 	 * Check and normalise a definition as typed.

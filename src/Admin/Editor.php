@@ -78,8 +78,8 @@ final class Editor {
 			'route'    => 'performant-quantity/v1/preview',
 			'post'     => $id,
 			'caps'     => array(
-				'inputs' => 12,
-				'lines'  => 20,
+				'inputs' => Definition::MAX_INPUTS,
+				'lines'  => Definition::MAX_LINES,
 			),
 			'blank'    => array(
 				'inputs' => EditorForm::BLANK_INPUT,
