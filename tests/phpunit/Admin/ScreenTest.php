@@ -268,10 +268,15 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 		wp_cache_flush();
 		global $wpdb;
-		$before = $wpdb->num_queries;
-		$html   = $this->html();
+		// Count our queries: on multisite WordPress also loads the super admin list and the user, which are not ours.
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$wpdb->queries = array();
+		$html          = $this->html();
 		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
-		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b/', $sql ) );
+		$this->assertLessThanOrEqual( 10, count( $ours ), implode( "\n", $ours ) );
 	}
 
 	private function check_args( string $nonce = '' ): array {
