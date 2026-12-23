@@ -111,3 +111,13 @@ class WC_Stub {
 function WC(): WC_Stub {
 	return new WC_Stub();
 }
+class WP_CLI {
+	public static function error( string $message, bool $exit = true ): void {
+	}
+	public static function halt( int $code ): void {
+	}
+	public static function log( string $message ): void {
+	}
+	public static function add_command( string $name, string $callable ): void {
+	}
+}

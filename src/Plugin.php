@@ -71,6 +71,9 @@ final class Plugin {
 		Rest::hook();
 		Admin\Editor::hook();
 		Admin\Screen::hook();
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-quantity', Cli::class );
+		}
 	}
 
 	/**
