@@ -186,6 +186,18 @@ final class CalculatorType {
 	}
 
 	/**
+	 * Live, changes (live with a draft edit) or draft: the Status column's rule.
+	 *
+	 * @param int $id Calculator id.
+	 */
+	public static function state( int $id ): string {
+		if ( ! self::is_live( $id ) ) {
+			return 'draft';
+		}
+		return '' === (string) get_post_meta( $id, self::META_DRAFT, true ) ? 'live' : 'changes';
+	}
+
+	/**
 	 * Ids of live calculators, ascending.
 	 *
 	 * @return int[]

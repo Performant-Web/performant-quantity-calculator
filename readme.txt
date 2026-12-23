@@ -19,6 +19,10 @@ Performant Quantity Calculator for WooCommerce is in development and not yet rel
 
 Put the shortcode in the product's description, for example `[performant_quantity_calculator id="123"]`. The Calculators screen shows each calculator's shortcode. In the block editor you can also add the "Quantity calculator" block.
 
+= Can I use it from the command line? =
+
+Yes. `wp performant-quantity list` lists your calculators. `wp performant-quantity calc <id> length=40 height=8` works out a live calculator's list. `wp performant-quantity check` runs the product check and prints the problems found.
+
 = What happens to a page with a calculator when the plugin is deactivated? =
 
 The shortcode's text shows on the page until you remove it or turn the plugin on again.
