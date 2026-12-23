@@ -195,7 +195,6 @@ final class CalculatorType {
 			array(
 				'post_type'              => self::POST_TYPE,
 				'post_status'            => 'publish',
-				'fields'                 => 'ids',
 				'posts_per_page'         => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- The hard cap on calculators (§9).
 				'orderby'                => 'ID',
 				'order'                  => 'ASC',

@@ -345,7 +345,7 @@ final class Rest {
 	 *
 	 * @param string $code The slug.
 	 */
-	private static function formula_text( string $code ): string {
+	public static function formula_text( string $code ): string {
 		switch ( $code ) {
 			case 'division_by_zero':
 				return __( 'A division by zero.', 'performant-quantity-calculator-for-woocommerce' );
