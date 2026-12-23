@@ -1,0 +1,105 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect, type Page } from '@wordpress/e2e-test-utils-playwright';
+import { pageCache } from './utils/debug-log';
+
+const wp = ( ...args: string[] ) => execFileSync( 'wp', args, { stdio: 'inherit' } );
+const seed = () => wp( 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) );
+
+async function pageLink( requestUtils: any, title: string ): Promise<string> {
+	const pages = ( await requestUtils.rest( { path: '/wp/v2/pages', params: { search: title, per_page: 20 } } ) ) as { title: { rendered: string }; link: string }[];
+	return pages.find( ( p ) => p.title.rendered === title )!.link;
+}
+
+async function fillWall( page: Page, values: Record<string, string> ) {
+	for ( const [ label, value ] of Object.entries( values ) ) {
+		await page.getByLabel( label ).fill( value );
+	}
+}
+
+const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' };
+
+test.describe( 'The list on a page', () => {
+	test.beforeAll( seed );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'typing sends one request after 0.4 s and shows the worked example', async ( { page, requestUtils } ) => {
+		const requests: string[] = [];
+		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1' ) && requests.push( r.url() ) );
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await page.waitForTimeout( 800 );
+		expect( requests ).toHaveLength( 0 );
+		await fillWall( page, WORKED );
+		const rows = page.locator( '.perfqty-list tbody tr' );
+		await expect( rows ).toHaveCount( 4 );
+		expect( requests.filter( ( u ) => u.includes( 'calculate' ) ) ).toHaveLength( 1 );
+		for ( const quantity of [ '62', '28', '10', '1' ] ) {
+			await expect( page.locator( '.perfqty-list td:nth-child(2)', { hasText: new RegExp( `^${ quantity }$` ) } ) ).toHaveCount( 1 );
+		}
+		const workings = page.locator( '.perfqty-working' );
+		for ( let i = 0; i < 4; i++ ) {
+			await expect( workings.nth( i ) ).toBeVisible();
+			await expect( workings.nth( i ) ).not.toBeEmpty();
+		}
+		await expect( page.locator( '.perfqty-total' ) ).toContainText( 'Estimated total: $592.99' );
+	} );
+
+	test( 'short stock, a bad input and an empty list', async ( { page, requestUtils } ) => {
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, { ...WORKED, 'Wall length': '400' } );
+		await expect( page.getByText( 'Only 40 in stock' ) ).toBeVisible();
+		await expect( page.getByRole( 'button', { name: 'Add 3 of 4 items to cart' } ) ).toBeEnabled();
+		await expect( page.locator( '.perfqty-total' ) ).toContainText( 'Estimated total: $3,226.45' );
+
+		await page.getByLabel( 'Corners' ).fill( '2.5' );
+		await page.getByRole( 'button', { name: 'Calculate' } ).click();
+		await expect( page.getByText( 'Enter a whole number.' ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-list' ) ).toHaveCount( 0 );
+
+		wp( 'eval-file', path.join( __dirname, 'fixtures/change-wall.php' ), 'zero' );
+		await page.getByLabel( 'Corners' ).fill( '4' );
+		await page.getByLabel( 'Wall length' ).fill( '41' );
+		await page.getByRole( 'button', { name: 'Calculate' } ).click();
+		await expect( page.getByText( 'Nothing is needed for these measurements.' ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-add' ) ).toBeDisabled();
+	} );
+
+	test.describe( 'behind a page cache', () => {
+		test.use( { storageState: { cookies: [], origins: [] } } );
+
+		test.beforeEach( () => {
+			seed();
+			pageCache( 'on' );
+		} );
+		test.afterEach( () => pageCache( 'off' ) );
+
+		test( 'a form cached before an input was added is redrawn in place', async ( { page, requestUtils } ) => {
+			const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
+			await page.goto( link );
+			await expect( page.getByLabel( 'Wall length' ) ).toBeVisible();
+			wp( 'eval-file', path.join( __dirname, 'fixtures/change-wall.php' ), 'depth' );
+			await page.goto( link );
+			await expect( page.getByLabel( 'Wall depth' ) ).toHaveCount( 0 );
+			await fillWall( page, WORKED );
+			await expect( page.getByLabel( 'Wall depth' ) ).toBeVisible();
+			await expect( page.getByText( 'This calculator has been updated. Check your measurements, then press Calculate.' ) ).toBeVisible();
+			await expect( page.getByLabel( 'Wall length' ) ).toHaveValue( '40' );
+			await expect( page.getByLabel( 'Corners' ) ).toHaveValue( '4' );
+			await page.getByLabel( 'Wall depth' ).fill( '2' );
+			await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		} );
+
+		test( 'a cached copy gets the new quantities and note with no message', async ( { page, requestUtils } ) => {
+			const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
+			await page.goto( link );
+			wp( 'eval-file', path.join( __dirname, 'fixtures/change-wall.php' ), 'formula' );
+			await page.goto( link );
+			await fillWall( page, WORKED );
+			await expect( page.getByText( 'Updated note.' ) ).toBeVisible();
+			await expect( page.getByText( 'This calculator has been updated' ) ).toHaveCount( 0 );
+		} );
+	} );
+} );

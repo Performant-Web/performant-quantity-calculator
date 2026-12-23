@@ -115,3 +115,12 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfqty-security-probe.php'
 	);
 }
+
+/** Test-only page cache (tests/e2e/fixtures/page-cache.php, SPEC §12): `on` copies it into mu-plugins with an empty store, `off` removes it. */
+export function pageCache( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? 'mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-quantity-calculator-for-woocommerce/tests/e2e/fixtures/page-cache.php wp-content/mu-plugins/perfqty-page-cache.php && wp option delete perfqty_e2e_page_cache'
+			: 'rm -f wp-content/mu-plugins/perfqty-page-cache.php; wp option delete perfqty_e2e_page_cache'
+	);
+}
