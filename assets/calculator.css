@@ -1,0 +1,24 @@
+.perfqty{max-width:40rem;margin-block:1.5em}
+.perfqty *,.perfqty *::before,.perfqty *::after{box-sizing:border-box}
+.perfqty-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em}
+.perfqty-field{display:flex;flex-direction:column;gap:.25em;min-width:0}
+.perfqty-control{display:flex;align-items:center;gap:.5em}
+.perfqty-control input{flex:1;min-width:0;min-height:44px;padding:.5em;font:inherit;color:inherit;background:transparent;border:1px solid currentcolor;border-radius:3px}
+.perfqty-unit{white-space:nowrap}
+.perfqty-help{opacity:.8}
+.perfqty-error{display:block;font-weight:bold}
+.perfqty-actions{grid-column:1/-1;margin-block:1em 0}
+.perfqty button{min-height:44px;padding:.5em 1.5em;font:inherit;cursor:pointer}
+.perfqty button:disabled{cursor:not-allowed;opacity:.5}
+.perfqty-results{margin-block:1em;overflow-x:auto}
+.perfqty-results table{width:100%}
+.perfqty-results th,.perfqty-results td{text-align:start;padding:.5em}
+.perfqty-results .perfqty-stale{opacity:.5}
+.perfqty-working{display:block;opacity:.8}
+@media (max-width:599px){
+.perfqty-form{grid-template-columns:minmax(0,1fr)}
+.perfqty button{width:100%}
+.perfqty-results table,.perfqty-results thead,.perfqty-results tbody,.perfqty-results tr,.perfqty-results th,.perfqty-results td{display:block;width:100%}
+.perfqty-results thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+.perfqty-results tr{margin-block-end:1em;border-block-end:1px solid currentcolor}
+}

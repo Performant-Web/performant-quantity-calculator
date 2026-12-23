@@ -35,6 +35,9 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		// Registered even without WooCommerce, where it prints nothing (SPEC §11).
+		Front\Embed::hook();
+
 		self::$woocommerce_ready = array() === Requirements::woocommerce_unmet( defined( 'WC_VERSION' ) ? (string) WC_VERSION : null );
 		if ( self::$woocommerce_ready ) {
 			self::wire();

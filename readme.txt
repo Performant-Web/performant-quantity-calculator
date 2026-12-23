@@ -13,10 +13,21 @@ Shoppers enter their measurements and get a materials list with the working show
 
 Performant Quantity Calculator for WooCommerce is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= How do I show a calculator on a product page? =
+
+Put the shortcode in the product's description, for example `[performant_quantity_calculator id="123"]`. The Calculators screen shows each calculator's shortcode. In the block editor you can also add the "Quantity calculator" block.
+
+= What happens to a page with a calculator when the plugin is deactivated? =
+
+The shortcode's text shows on the page until you remove it or turn the plugin on again.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
 * Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.
+* The "Quantity calculator" block and the `[performant_quantity_calculator id="123"]` shortcode print a live calculator's form.
 * Uninstalling removes the calculators and the plugin's options on every site, unless "Keep data" is on; products are never touched.
 * A privacy-policy suggestion: the plugin stores nothing about shoppers.
