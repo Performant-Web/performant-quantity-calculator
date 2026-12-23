@@ -64,6 +64,7 @@ final class Plugin {
 
 		CalculatorType::hook();
 		Lifecycle::hook();
+		Rest::hook();
 	}
 
 	/**
