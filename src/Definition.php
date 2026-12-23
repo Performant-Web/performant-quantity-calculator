@@ -23,10 +23,11 @@ final class Definition {
 	/**
 	 * Check and normalise a definition as typed.
 	 *
-	 * @param array<string, mixed> $raw The editor's text decoded, or an array from a fixture.
+	 * @param array<string, mixed> $raw  The editor's text decoded, or an array from a fixture.
+	 * @param callable|null        $load Loads a product by id; defaults to wc_get_product(). The editor's save passes a memoising one.
 	 * @return array{ok: bool, definition?: array<string, mixed>, errors?: array<string, string>}
 	 */
-	public static function check( array $raw ): array {
+	public static function check( array $raw, ?callable $load = null ): array {
 		$errors     = array();
 		$definition = array();
 
@@ -40,7 +41,7 @@ final class Definition {
 
 		$keys                 = array();
 		$definition['inputs'] = self::inputs( $raw['inputs'] ?? null, $errors, $keys );
-		$definition['lines']  = self::lines( $raw['lines'] ?? null, $keys, $errors );
+		$definition['lines']  = self::lines( $raw['lines'] ?? null, $keys, $errors, $load ?? 'wc_get_product' );
 
 		if ( array() !== $errors ) {
 			return array(
@@ -210,9 +211,10 @@ final class Definition {
 	 * @param mixed                $raw    Typed lines.
 	 * @param string[]             $keys   Input keys that passed their own rule.
 	 * @param array<string,string> $errors Errors, by path.
+	 * @param callable             $load   Loads a product by id.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function lines( mixed $raw, array $keys, array &$errors ): array {
+	private static function lines( mixed $raw, array $keys, array &$errors, callable $load ): array {
 		$list = is_array( $raw ) ? array_values( $raw ) : array();
 		if ( array() === $list ) {
 			$errors['lines'] = __( 'Add at least one item.', 'performant-quantity-calculator-for-woocommerce' );
@@ -225,7 +227,7 @@ final class Definition {
 			$item = is_array( $item ) ? $item : array();
 			$p    = "lines.$i.";
 			$id   = absint( $item['product_id'] ?? 0 );
-			$err  = self::product_error( $id, $parents );
+			$err  = self::product_error( $id, $parents, $load );
 			if ( null !== $err ) {
 				$errors[ $p . 'product_id' ] = $err;
 			}
@@ -252,17 +254,18 @@ final class Definition {
 	 *
 	 * @param int              $id      Product id.
 	 * @param array<int, bool> $parents Parent ids already checked, by id (filled here).
+	 * @param callable         $load    Loads a product by id.
 	 */
-	private static function product_error( int $id, array &$parents ): ?string {
+	private static function product_error( int $id, array &$parents, callable $load ): ?string {
 		$refused = __( 'Choose a simple product or one variation.', 'performant-quantity-calculator-for-woocommerce' );
-		$product = $id > 0 ? wc_get_product( $id ) : false;
+		$product = $id > 0 ? $load( $id ) : false;
 		if ( ! $product || 'publish' !== $product->get_status() ) {
 			return $refused;
 		}
 		if ( $product instanceof WC_Product_Variation ) {
 			$parent_id = $product->get_parent_id();
 			if ( ! isset( $parents[ $parent_id ] ) ) {
-				$parent                = wc_get_product( $parent_id );
+				$parent                = $load( $parent_id );
 				$parents[ $parent_id ] = $parent && $parent->is_type( 'variable' ) && 'publish' === $parent->get_status();
 			}
 			if ( ! $parents[ $parent_id ] ) {
