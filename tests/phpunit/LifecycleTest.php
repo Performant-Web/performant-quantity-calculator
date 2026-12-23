@@ -181,6 +181,82 @@ class LifecycleTest extends WP_UnitTestCase {
 		restore_current_blog();
 	}
 
+	public function test_deactivate_unschedules_the_check_and_keeps_data() {
+		$ids = $this->seed();
+		wp_schedule_event( time() + 60, 'daily', 'perfqty_job_check' );
+		wp_schedule_single_event( time() + 60, 'perfqty_job_check', array( 'continue' ) );
+		update_option( 'perfqty_jobs', array( 'check' => array( 'lock' => 0 ) ), false );
+		update_option( 'perfqty_events', array( array( 'type' => 'x' ) ), false );
+
+		Lifecycle::deactivate( false );
+
+		$this->assertFalse( wp_next_scheduled( 'perfqty_job_check' ) );
+		$this->assertFalse( wp_next_scheduled( 'perfqty_job_check', array( 'continue' ) ) );
+		$this->assertFalse( get_option( 'perfqty_jobs' ) );
+		$this->assertSame( 3, $this->calculator_count() );
+		$this->assertNotFalse( get_option( 'perfqty_state' ) );
+		$this->assertNotFalse( get_option( 'perfqty_events' ) );
+		$this->assertNotEmpty( $ids );
+	}
+
+	public function test_uninstall_removes_jobs_and_events_unless_keep_data() {
+		update_option( 'perfqty_jobs', array( 'check' => array( 'lock' => 0 ) ), false );
+		update_option( 'perfqty_events', array( array( 'type' => 'x' ) ), false );
+		update_option( 'perfqty_keep_data', '1', false );
+		Lifecycle::uninstall_site();
+		$this->assertFalse( get_option( 'perfqty_jobs' ) );
+		$this->assertNotFalse( get_option( 'perfqty_events' ) );
+
+		update_option( 'perfqty_keep_data', '', false );
+		Lifecycle::uninstall_site();
+		$this->assertFalse( get_option( 'perfqty_events' ) );
+	}
+
+	/**
+	 * Only a site with a live calculator has a daily check; deactivation clears every site (F6).
+	 *
+	 * @group multisite
+	 */
+	public function test_daily_check_is_per_site_and_network_deactivation_clears_all() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$sites = array( self::factory()->blog->create(), self::factory()->blog->create(), self::factory()->blog->create() );
+		switch_to_blog( $sites[1] );
+		$id = self::factory()->post->create(
+			array(
+				'post_type'   => CalculatorType::POST_TYPE,
+				'post_status' => 'draft',
+			)
+		);
+		update_post_meta( $id, CalculatorType::META_DEFINITION, '{"inputs":[{"key":"a"}],"lines":[{"product_id":1}]}' );
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'publish',
+			)
+		);
+		\Performant\QuantityCalculator\Jobs::sync();
+		restore_current_blog();
+
+		Lifecycle::activate( true );
+
+		foreach ( $sites as $i => $site ) {
+			switch_to_blog( $site );
+			$has = (bool) wp_next_scheduled( 'perfqty_job_check' );
+			$this->assertSame( 1 === $i, $has, "site $site" );
+			restore_current_blog();
+		}
+
+		Lifecycle::deactivate( true );
+
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			$this->assertFalse( wp_next_scheduled( 'perfqty_job_check' ), "site $site" );
+			restore_current_blog();
+		}
+	}
+
 	public function test_privacy_text_is_registered() {
 		global $wp_current_filter;
 		// WordPress accepts the text only in the admin, during admin_init.

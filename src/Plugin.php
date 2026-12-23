@@ -67,6 +67,7 @@ final class Plugin {
 
 		CalculatorType::hook();
 		Lifecycle::hook();
+		Jobs::hook();
 		Rest::hook();
 		Admin\Editor::hook();
 		Admin\Screen::hook();
