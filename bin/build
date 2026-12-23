@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# bin/build: writes assets/editor.js (and assets/calculator.js when its source exists) from assets/src/.
+# Each built file is list.js followed by its own source inside one function. No bundler, no dependency.
+#   bin/build            write the built files
+#   bin/build --verify   rebuild into a temp folder; exit 1 when a committed built file differs
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+# build NAME OUTDIR
+build() {
+	local name=$1 out=$2
+	{
+		echo "/* Built by bin/build from assets/src/list.js and assets/src/$name.js. Do not edit. */"
+		echo "( function () {"
+		echo "'use strict';"
+		cat assets/src/list.js
+		cat "assets/src/$name.js"
+		echo "} )();"
+	} >"$out/$name.js"
+}
+
+targets=(editor)
+[ -f assets/src/calculator.js ] && targets+=(calculator)
+
+if [ "${1:-}" = "--verify" ]; then
+	tmp="$(mktemp -d)"
+	trap 'rm -rf "$tmp"' EXIT
+	status=0
+	for t in "${targets[@]}"; do
+		build "$t" "$tmp"
+		if ! cmp -s "$tmp/$t.js" "assets/$t.js"; then
+			echo "bin/build: assets/$t.js is not what bin/build makes from assets/src/. Run bin/build."
+			status=1
+		fi
+	done
+	[ "$status" = 0 ] && echo "bin/build: built files match their sources"
+	exit "$status"
+fi
+
+for t in "${targets[@]}"; do
+	build "$t" assets
+	echo "bin/build: wrote assets/$t.js"
+done

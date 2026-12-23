@@ -186,7 +186,7 @@ check_phpstan() { # check_phpstan [FILE...]
 check_eslint() {
 	local what="$*" errors warnings first
 	[ $# -eq 1 ] || what="$# files"
-	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js')" ]; then
+	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/src/*.js' 'assets/block.js')" ]; then
 		skip ESLint "no JavaScript yet"
 		return 0
 	fi
@@ -392,6 +392,27 @@ check_plugin_check() {
 	fi
 }
 
+# The built scripts match their sources, and the size budgets of SPEC §10 (gzipped bytes).
+check_build() {
+	local start=$SECONDS out sizes="" file limit n
+	if ! out="$("$TOOLS/bin/build" --verify 2>&1)"; then
+		report FAIL Build "${out:0:120}" "$((SECONDS - start))"
+		return 0
+	fi
+	for spec in assets/calculator.js:6144 assets/calculator.css:3072 assets/block.js:3072; do
+		file=${spec%%:*}
+		limit=${spec##*:}
+		[ -f "$file" ] || continue
+		n=$(gzip -9 -c "$file" | wc -c)
+		sizes="$sizes $file $n/$limit;"
+		if [ "$n" -gt "$limit" ]; then
+			report FAIL Build "$file is $n bytes gzipped, over $limit (SPEC §10)" "$((SECONDS - start))"
+			return 0
+		fi
+	done
+	report PASS Build "built files match their sources;${sizes:- no budgeted file yet}" "$((SECONDS - start))"
+}
+
 debug_log_size() {
 	in_stack "stat -c %s $DEBUG_LOG 2>/dev/null || echo 0" | tr -dc 0-9
 }
@@ -468,13 +489,14 @@ main() {
 	mkdir -p "$LOGS"
 	offset="$(debug_log_size)"
 	check_no_eval
+	check_build
 
 	if [ "$MODE" = baselines ]; then
 		check_baselines
 	elif [ "$MODE" = full ] || [ "$MODE" = gate ]; then
 		check_phpcs
 		check_phpstan
-		check_eslint assets/js/
+		check_eslint assets/src/ $(ls assets/block.js 2>/dev/null)
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
 		check_budget
@@ -491,7 +513,7 @@ main() {
 
 		if [ ${#lintable[@]} -gt 0 ]; then check_phpcs "${lintable[@]}"; else skip PHPCS "no changed PHP files"; fi
 		if [ ${#analysable[@]} -gt 0 ]; then check_phpstan "${analysable[@]}"; else skip PHPStan "no changed files in its paths"; fi
-		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/js/.*\.js$' || true)
+		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/(src/.*|block)\.js$' || true)
 		if [ ${#js[@]} -gt 0 ]; then check_eslint "${js[@]}"; else skip ESLint "no changed JS files"; fi
 
 		if [ ${#php[@]} -eq 0 ]; then
