@@ -171,6 +171,7 @@ final class Embed {
 			'retry'        => __( 'Retry', 'performant-quantity-calculator-for-woocommerce' ),
 			'added'        => __( 'Added to your cart:', 'performant-quantity-calculator-for-woocommerce' ),
 			'notAdded'     => __( 'Not added:', 'performant-quantity-calculator-for-woocommerce' ),
+			'nothingToAdd' => __( 'None of these items can be added to the cart.', 'performant-quantity-calculator-for-woocommerce' ),
 			'viewCart'     => __( 'View cart', 'performant-quantity-calculator-for-woocommerce' ),
 			'noscript'     => __( 'This calculator needs JavaScript.', 'performant-quantity-calculator-for-woocommerce' ),
 		);
