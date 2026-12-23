@@ -107,6 +107,26 @@ test.describe( 'Add to cart', () => {
 		}
 		await expect( page.locator( '.perfqty-results > :first-child' ) ).toHaveClass( /perfqty-added/ );
 
+		// A rejected recalculation shows its field error and must leave the box's heading and lines alone.
+		const cornersName = await page.getByLabel( 'Corners' ).getAttribute( 'name' );
+		await page.route( '**/*calculate*', ( route ) =>
+			route.fulfill( {
+				status: 400,
+				contentType: 'application/json',
+				body: JSON.stringify( {
+					code: 'perfqty_bad_input',
+					message: 'Bad input.',
+					data: { status: 400, errors: { [ cornersName as string ]: 'Enter a whole number.' } },
+				} ),
+			} )
+		);
+		await fillWall( page, { Corners: '6' } );
+		await expect( page.getByText( 'Enter a whole number.' ) ).toBeVisible();
+		await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+		for ( const line of LINES ) {
+			await expect( added ).toContainText( line );
+		}
+
 		await added.getByRole( 'link', { name: 'View cart' } ).click();
 		await expect( page.locator( '.wp-block-woocommerce-cart' ) ).toBeVisible();
 		await expect( page.getByText( 'Standard block' ).first() ).toBeVisible();
