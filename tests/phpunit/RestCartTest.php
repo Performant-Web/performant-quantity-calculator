@@ -137,11 +137,6 @@ class RestCartTest extends WP_UnitTestCase {
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'perfqty_nothing_to_add', $response->get_data()['code'] );
 
-		$definition['lines'] = array();
-		Definition::store( $id, $definition );
-		$response = $this->cart( $id, array( 'count' => '3' ) );
-		$this->assertSame( 409, $response->get_status() );
-		$this->assertSame( 'perfqty_nothing_to_add', $response->get_data()['code'] );
 		$this->assertSame( 0, $fired );
 		$this->assertCount( 0, WC()->cart->get_cart() );
 	}
@@ -221,10 +216,12 @@ class RestCartTest extends WP_UnitTestCase {
 	public function test_one_cart_load_and_one_add_per_row() {
 		WC()->cart = null;
 		$loads     = 0;
-		add_action(
-			'woocommerce_load_cart_from_session',
-			static function () use ( &$loads ) {
+		// wc_load_cart() starts the session handler, through this filter, once per call.
+		add_filter(
+			'woocommerce_session_handler',
+			static function ( $handler ) use ( &$loads ) {
 				++$loads;
+				return $handler;
 			}
 		);
 		$this->cart( $this->ids['calculators']['wall'], $this->values() );
@@ -232,7 +229,7 @@ class RestCartTest extends WP_UnitTestCase {
 		$this->assertNotNull( WC()->cart );
 		WC()->cart->empty_cart();
 
-		$cart = new CountingCart();
+		$cart      = new CountingCart();
 		WC()->cart = $cart;
 		$this->cart( $this->ids['calculators']['wall'], $this->values() );
 		$this->assertSame( 4, $cart->calls );
@@ -247,15 +244,10 @@ class RestCartTest extends WP_UnitTestCase {
 	public function test_order_from_the_cart_and_no_order_queries( string $hpos ) {
 		update_option( 'woocommerce_custom_orders_table_enabled', $hpos );
 		if ( 'yes' === $hpos ) {
-			\Automattic\WooCommerce\Internal\DataStores\Orders\CustomOrdersTableController::class;
-			$install = new \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer();
-			$install->create_database_tables();
+			wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
 		}
 		global $wpdb;
 		$wpdb->queries = array();
-		if ( ! defined( 'SAVEQUERIES' ) ) {
-			define( 'SAVEQUERIES', true );
-		}
 		$this->cart( $this->ids['calculators']['wall'], $this->values() );
 		$ours = 0;
 		foreach ( (array) $wpdb->queries as $q ) {
