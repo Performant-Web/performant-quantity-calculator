@@ -32,6 +32,19 @@ class PluginLoadsTest extends WP_UnitTestCase {
 		$this->assertTrue( class_exists( Plugin::class ) );
 	}
 
+	public function test_woocommerce_features_are_declared() {
+		if ( ! class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+			$this->markTestSkipped( 'WooCommerce is not loaded.' );
+		}
+		$this->assertTrue( Plugin::woocommerce_ready() );
+		// Declared on before_woocommerce_init while the suite booted; WooCommerce refuses a later declaration.
+		$plugin = plugin_basename( PERFQTY_FILE );
+		foreach ( array( 'custom_order_tables', 'cart_checkout_blocks' ) as $feature ) {
+			$compatible = \Automattic\WooCommerce\Utilities\FeaturesUtil::get_compatible_plugins_for_feature( $feature );
+			$this->assertContains( $plugin, $compatible['compatible'], $feature );
+		}
+	}
+
 	public function test_boot_runs_once() {
 		Plugin::boot();
 		$this->assertSame( 1, did_action( 'perfqty_loaded' ) );
