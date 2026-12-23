@@ -1,9 +1,11 @@
-/**
+/*
  * Draws the answer of POST /preview or POST /calculate (SPEC §8 F4, "What the shopper sees").
  * Built into assets/editor.js and assets/calculator.js by bin/build; it has no global of its own.
  * Every field is set as text, except the three that are WooCommerce's wc_price() markup from our own server.
+ * @param tag
+ * @param text
+ * @param className
  */
-/* exported drawList */
 function perfqtyEl( tag, text, className ) {
 	const node = document.createElement( tag );
 	if ( text ) {
@@ -44,9 +46,11 @@ function perfqtyItem( row ) {
 function perfqtyTable( rows, labels ) {
 	const table = perfqtyEl( 'table', '', 'perfqty-list' );
 	const head = table.createTHead().insertRow();
-	[ labels.item, labels.quantity, labels.price, labels.total ].forEach( ( text ) => {
-		head.appendChild( perfqtyEl( 'th', text ) ).scope = 'col';
-	} );
+	[ labels.item, labels.quantity, labels.price, labels.total ].forEach(
+		( text ) => {
+			head.appendChild( perfqtyEl( 'th', text ) ).scope = 'col';
+		}
+	);
 	const body = table.createTBody();
 	rows.forEach( ( row ) => {
 		const tr = body.insertRow();
@@ -63,6 +67,7 @@ function perfqtyTable( rows, labels ) {
 	return table;
 }
 
+// eslint-disable-next-line no-unused-vars -- used by the script it is built into.
 function drawList( region, answer, labels ) {
 	region.textContent = '';
 	const rows = Array.isArray( answer.rows ) ? answer.rows : [];
@@ -70,7 +75,8 @@ function drawList( region, answer, labels ) {
 		region.appendChild( perfqtyTable( rows, labels ) );
 		const total = perfqtyEl( 'p', '', 'perfqty-total' );
 		total.appendChild( document.createTextNode( labels.estimated + ' ' ) );
-		total.appendChild( perfqtyEl( 'span' ) ).innerHTML = answer.total_html || '';
+		total.appendChild( perfqtyEl( 'span' ) ).innerHTML =
+			answer.total_html || '';
 		total.appendChild( document.createTextNode( '. ' + labels.delivery ) );
 		region.appendChild( total );
 	} else {

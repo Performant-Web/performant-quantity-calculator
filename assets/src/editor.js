@@ -1,13 +1,26 @@
-/**
+/*
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
 /* global drawList */
 const perfqtySettings = window.perfqtyEditor;
-const perfqtyReserved = [ 'ceil', 'floor', 'round', 'abs', 'sqrt', 'min', 'max', 'pi' ];
+const perfqtyReserved = [
+	'ceil',
+	'floor',
+	'round',
+	'abs',
+	'sqrt',
+	'min',
+	'max',
+	'pi',
+];
 
 function perfqtyRows( group ) {
-	return Array.from( document.querySelectorAll( '[data-perfqty-rows="' + group + '"] > tbody > tr' ) );
+	return Array.from(
+		document.querySelectorAll(
+			'[data-perfqty-rows="' + group + '"] > tbody > tr'
+		)
+	);
 }
 
 function perfqtyFieldName( field ) {
@@ -16,10 +29,13 @@ function perfqtyFieldName( field ) {
 }
 
 function perfqtyValue( field ) {
-	return field.type === 'checkbox' ? ( field.checked ? '1' : '0' ) : field.value;
+	if ( field.type !== 'checkbox' ) {
+		return field.value;
+	}
+	return field.checked ? '1' : '0';
 }
 
-/** One row as the form holds it: field name to text. */
+// One row as the form holds it: field name to text.
 function perfqtyRowData( row ) {
 	const data = {};
 	row.querySelectorAll( '[name^="perfqty["]' ).forEach( ( field ) => {
@@ -29,7 +45,9 @@ function perfqtyRowData( row ) {
 }
 
 function perfqtyIsBlank( data, blank ) {
-	return Object.keys( blank ).every( ( name ) => ( data[ name ] ?? '' ) === blank[ name ] );
+	return Object.keys( blank ).every(
+		( name ) => ( data[ name ] ?? '' ) === blank[ name ]
+	);
 }
 
 /** The form in F1's shape; untouched blank rows are left out, as the save leaves them out. */
@@ -41,7 +59,10 @@ function perfqtyDefinition() {
 	[ 'inputs', 'lines' ].forEach( ( group ) => {
 		definition[ group ] = perfqtyRows( group )
 			.map( perfqtyRowData )
-			.filter( ( data ) => ! perfqtyIsBlank( data, perfqtySettings.blank[ group ] ) );
+			.filter(
+				( data ) =>
+					! perfqtyIsBlank( data, perfqtySettings.blank[ group ] )
+			);
 	} );
 	return definition;
 }
@@ -52,21 +73,37 @@ function perfqtyRenumber( group ) {
 	const singular = perfqtySettings.singular[ group ];
 	perfqtyRows( group ).forEach( ( row, i ) => {
 		row.querySelectorAll( '[name^="perfqty["]' ).forEach( ( field ) => {
-			field.name = field.name.replace( /^(perfqty\[[a-z]+\])\[\d+\]/, '$1[' + i + ']' );
+			field.name = field.name.replace(
+				/^(perfqty\[[a-z]+\])\[\d+\]/,
+				'$1[' + i + ']'
+			);
 			if ( field.id ) {
 				const fieldName = perfqtyFieldName( field );
 				const id = 'perfqty-f-' + group + '-' + i + '-' + fieldName;
-				row.querySelectorAll( 'label[for="' + field.id + '"]' ).forEach( ( label ) => ( label.htmlFor = id ) );
+				row.querySelectorAll( 'label[for="' + field.id + '"]' ).forEach(
+					( label ) => ( label.htmlFor = id )
+				);
 				field.id = id;
 			}
 		} );
 		row.querySelectorAll( '[data-perfqty-action]' ).forEach( ( button ) => {
 			const text = perfqtySettings.labels[ button.dataset.perfqtyAction ];
-			button.setAttribute( 'aria-label', text.replace( '%1$s', singular ).replace( '%2$d', String( i + 1 ) ) );
+			button.setAttribute(
+				'aria-label',
+				text
+					.replace( '%1$s', singular )
+					.replace( '%2$d', String( i + 1 ) )
+			);
 		} );
 		// Not `disabled`: a disabled button would drop the focus of a row moved to an end.
-		row.querySelector( '[data-perfqty-action="up"]' ).setAttribute( 'aria-disabled', String( i === 0 ) );
-		row.querySelector( '[data-perfqty-action="down"]' ).setAttribute( 'aria-disabled', String( i === perfqtyRows( group ).length - 1 ) );
+		row.querySelector( '[data-perfqty-action="up"]' ).setAttribute(
+			'aria-disabled',
+			String( i === 0 )
+		);
+		row.querySelector( '[data-perfqty-action="down"]' ).setAttribute(
+			'aria-disabled',
+			String( i === perfqtyRows( group ).length - 1 )
+		);
 	} );
 	const add = document.querySelector( '[data-perfqty-add="' + group + '"]' );
 	add.disabled = perfqtyRows( group ).length >= perfqtySettings.caps[ group ];
@@ -84,7 +121,9 @@ function perfqtyButton( action, text ) {
 function perfqtyAddButtons( row ) {
 	const cell = document.createElement( 'td' );
 	[ 'up', 'down', 'remove' ].forEach( ( action ) => {
-		cell.appendChild( perfqtyButton( action, perfqtySettings.labels[ action + 'Text' ] ) );
+		cell.appendChild(
+			perfqtyButton( action, perfqtySettings.labels[ action + 'Text' ] )
+		);
 		cell.appendChild( document.createTextNode( ' ' ) );
 	} );
 	row.appendChild( cell );
@@ -101,12 +140,16 @@ function perfqtyChanged( group, focus ) {
 }
 
 function perfqtyMove( row, group, step ) {
-	const sibling = step < 0 ? row.previousElementSibling : row.nextElementSibling;
+	const sibling =
+		step < 0 ? row.previousElementSibling : row.nextElementSibling;
 	if ( ! sibling ) {
 		return;
 	}
 	const action = step < 0 ? 'up' : 'down';
-	row.parentNode.insertBefore( row, step < 0 ? sibling : sibling.nextSibling );
+	row.parentNode.insertBefore(
+		row,
+		step < 0 ? sibling : sibling.nextSibling
+	);
 	perfqtyRenumber( group );
 	row.querySelector( '[data-perfqty-action="' + action + '"]' ).focus();
 	if ( group === 'inputs' ) {
@@ -123,7 +166,10 @@ function perfqtyOnRowClick( event, group ) {
 	const action = button.dataset.perfqtyAction;
 	if ( action === 'remove' ) {
 		row.remove();
-		perfqtyChanged( group, document.querySelector( '[data-perfqty-add="' + group + '"]' ) );
+		perfqtyChanged(
+			group,
+			document.querySelector( '[data-perfqty-add="' + group + '"]' )
+		);
 	} else {
 		perfqtyMove( row, group, action === 'up' ? -1 : 1 );
 	}
@@ -132,7 +178,8 @@ function perfqtyOnRowClick( event, group ) {
 function perfqtyBlankRow( template, group ) {
 	const row = template.cloneNode( true );
 	row.querySelectorAll( '[name^="perfqty["]' ).forEach( ( field ) => {
-		const blank = perfqtySettings.blank[ group ][ perfqtyFieldName( field ) ];
+		const blank =
+			perfqtySettings.blank[ group ][ perfqtyFieldName( field ) ];
 		if ( field.type === 'checkbox' ) {
 			field.checked = blank === '1';
 		} else if ( field.tagName === 'SELECT' ) {
@@ -141,17 +188,27 @@ function perfqtyBlankRow( template, group ) {
 			field.value = blank;
 		}
 	} );
-	row.querySelectorAll( '.select2, .select2-container, p.description, [data-perfqty-action]' ).forEach( ( node ) => node.remove() );
-	row.querySelectorAll( '[aria-invalid]' ).forEach( ( node ) => node.removeAttribute( 'aria-invalid' ) );
+	row.querySelectorAll(
+		'.select2, .select2-container, p.description, [data-perfqty-action]'
+	).forEach( ( node ) => node.remove() );
+	row.querySelectorAll( '[aria-invalid]' ).forEach( ( node ) =>
+		node.removeAttribute( 'aria-invalid' )
+	);
 	return row;
 }
 
 function perfqtySetupRows( group ) {
-	const table = document.querySelector( '[data-perfqty-rows="' + group + '"]' );
+	const table = document.querySelector(
+		'[data-perfqty-rows="' + group + '"]'
+	);
 	const rows = perfqtyRows( group );
 	const template = rows[ rows.length - 1 ].cloneNode( true );
-	table.tHead.rows[ 0 ].appendChild( document.createElement( 'th' ) ).innerHTML =
-		'<span class="screen-reader-text">' + perfqtySettings.labels.actions + '</span>';
+	table.tHead.rows[ 0 ].appendChild(
+		document.createElement( 'th' )
+	).innerHTML =
+		'<span class="screen-reader-text">' +
+		perfqtySettings.labels.actions +
+		'</span>';
 	rows.forEach( perfqtyAddButtons );
 	const add = document.createElement( 'button' );
 	add.type = 'button';
@@ -172,14 +229,19 @@ function perfqtySetupRows( group ) {
 		row.querySelector( 'input[type="text"], select' )?.focus();
 		perfqtyRebuildTestFields();
 	} );
-	table.addEventListener( 'click', ( event ) => perfqtyOnRowClick( event, group ) );
+	table.addEventListener( 'click', ( event ) =>
+		perfqtyOnRowClick( event, group )
+	);
 	perfqtyRenumber( group );
 }
 
 /* ---- Key suggestions ---- */
 
 function perfqtySuggest( label, taken ) {
-	let key = label.toLowerCase().replace( /[^a-z0-9]+/g, '_' ).replace( /^_+|_+$/g, '' );
+	let key = label
+		.toLowerCase()
+		.replace( /[^a-z0-9]+/g, '_' )
+		.replace( /^_+|_+$/g, '' );
 	if ( /^[0-9]/.test( key ) ) {
 		key = 'n_' + key;
 	}
@@ -188,7 +250,11 @@ function perfqtySuggest( label, taken ) {
 		return '';
 	}
 	let candidate = key;
-	for ( let n = 2; taken.includes( candidate ) || perfqtyReserved.includes( candidate ); n++ ) {
+	for (
+		let n = 2;
+		taken.includes( candidate ) || perfqtyReserved.includes( candidate );
+		n++
+	) {
 		const suffix = '_' + n;
 		candidate = key.slice( 0, 20 - suffix.length ) + suffix;
 	}
@@ -198,11 +264,18 @@ function perfqtySuggest( label, taken ) {
 function perfqtyOnLabelInput( event ) {
 	const field = event.target;
 	const row = field.closest( 'tr' );
-	if ( ! row || perfqtyFieldName( field ) !== 'label' || ! row.closest( '[data-perfqty-rows="inputs"]' ) ) {
+	if (
+		! row ||
+		perfqtyFieldName( field ) !== 'label' ||
+		! row.closest( '[data-perfqty-rows="inputs"]' )
+	) {
 		return;
 	}
 	const keyField = row.querySelector( '[name$="[key]"]' );
-	if ( keyField.value !== '' && keyField.value !== keyField.dataset.perfqtySuggested ) {
+	if (
+		keyField.value !== '' &&
+		keyField.value !== keyField.dataset.perfqtySuggested
+	) {
 		return;
 	}
 	const taken = perfqtyRows( 'inputs' )
@@ -221,7 +294,12 @@ function perfqtyRebuildTestFields() {
 	if ( ! perfqtyPanel.fields ) {
 		return;
 	}
-	perfqtyPanel.fields.querySelectorAll( 'input' ).forEach( ( input ) => ( perfqtyPanel.typed[ input.dataset.key ] = input.value ) );
+	perfqtyPanel.fields
+		.querySelectorAll( 'input' )
+		.forEach(
+			( input ) =>
+				( perfqtyPanel.typed[ input.dataset.key ] = input.value )
+		);
 	perfqtyPanel.fields.textContent = '';
 	perfqtyRows( 'inputs' ).forEach( ( row, i ) => {
 		const data = perfqtyRowData( row );
@@ -237,7 +315,10 @@ function perfqtyRebuildTestFields() {
 		input.dataset.key = data.key;
 		input.value = perfqtyPanel.typed[ data.key ] ?? '';
 		label.htmlFor = input.id;
-		label.textContent = ( data.label || data.key ) + ( data.unit ? ' (' + data.unit + ')' : '' ) + ' ';
+		label.textContent =
+			( data.label || data.key ) +
+			( data.unit ? ' (' + data.unit + ')' : '' ) +
+			' ';
 		const error = document.createElement( 'span' );
 		error.className = 'description';
 		error.dataset.errorFor = data.key;
@@ -255,14 +336,20 @@ function perfqtyShowMessage( text, items ) {
 	results.appendChild( p );
 	if ( items ) {
 		const ul = document.createElement( 'ul' );
-		items.forEach( ( item ) => ul.appendChild( document.createElement( 'li' ) ).append( item ) );
+		items.forEach( ( item ) =>
+			ul.appendChild( document.createElement( 'li' ) ).append( item )
+		);
 		results.appendChild( ul );
 	}
 }
 
 function perfqtyFieldLabel( path ) {
-	const field = document.getElementById( 'perfqty-f-' + path.replace( /\./g, '-' ) );
-	const label = field ? document.querySelector( 'label[for="' + field.id + '"]' ) : null;
+	const field = document.getElementById(
+		'perfqty-f-' + path.replace( /\./g, '-' )
+	);
+	const label = field
+		? document.querySelector( 'label[for="' + field.id + '"]' )
+		: null;
 	return label ? label.textContent.trim() + ': ' : '';
 }
 
@@ -270,17 +357,28 @@ function perfqtyShowError( error ) {
 	const labels = perfqtySettings.labels;
 	const errors = error?.data?.errors ?? {};
 	if ( error?.code === 'perfqty_bad_definition' ) {
-		perfqtyShowMessage( labels.fixFirst, Object.keys( errors ).map( ( path ) => perfqtyFieldLabel( path ) + errors[ path ] ) );
+		perfqtyShowMessage(
+			labels.fixFirst,
+			Object.keys( errors ).map(
+				( path ) => perfqtyFieldLabel( path ) + errors[ path ]
+			)
+		);
 	} else if ( error?.code === 'perfqty_bad_input' ) {
 		perfqtyShowMessage( error.message );
 		Object.keys( errors ).forEach( ( key ) => {
-			const span = perfqtyPanel.fields.querySelector( '[data-error-for="' + key + '"]' );
+			const span = perfqtyPanel.fields.querySelector(
+				'[data-error-for="' + key + '"]'
+			);
 			if ( span ) {
 				span.textContent = errors[ key ];
 			}
 		} );
 	} else if ( error?.code === 'perfqty_formula_failed' ) {
-		perfqtyShowMessage( labels.inLine.replace( '%1$s', error.message ).replace( '%2$d', String( error.data.line ) ) );
+		perfqtyShowMessage(
+			labels.inLine
+				.replace( '%1$s', error.message )
+				.replace( '%2$d', String( error.data.line ) )
+		);
 	} else {
 		perfqtyShowMessage( labels.unreachable );
 	}
@@ -292,14 +390,22 @@ function perfqtyRunTest() {
 		inputs[ input.dataset.key ] = input.value;
 		perfqtyPanel.typed[ input.dataset.key ] = input.value;
 	} );
-	perfqtyPanel.fields.querySelectorAll( '[data-error-for]' ).forEach( ( span ) => ( span.textContent = '' ) );
+	perfqtyPanel.fields
+		.querySelectorAll( '[data-error-for]' )
+		.forEach( ( span ) => ( span.textContent = '' ) );
 	window.wp
 		.apiFetch( {
 			path: perfqtySettings.route,
 			method: 'POST',
-			data: { calculator: perfqtySettings.post, definition: perfqtyDefinition(), inputs },
+			data: {
+				calculator: perfqtySettings.post,
+				definition: perfqtyDefinition(),
+				inputs,
+			},
 		} )
-		.then( ( answer ) => drawList( perfqtyPanel.results, answer, perfqtySettings.list ) )
+		.then( ( answer ) =>
+			drawList( perfqtyPanel.results, answer, perfqtySettings.list )
+		)
 		.catch( perfqtyShowError );
 }
 
@@ -319,7 +425,10 @@ function perfqtySetupPanel() {
 	perfqtyRebuildTestFields();
 }
 
-if ( perfqtySettings && document.querySelector( '[data-perfqty-rows="inputs"]' ) ) {
+if (
+	perfqtySettings &&
+	document.querySelector( '[data-perfqty-rows="inputs"]' )
+) {
 	perfqtySetupRows( 'inputs' );
 	perfqtySetupRows( 'lines' );
 	perfqtySetupPanel();
