@@ -78,6 +78,41 @@ test.describe( 'Add to cart', () => {
 		await expect( page.locator( '.cart_item', { hasText: 'Rebar' } ) ).toHaveCount( 0 );
 	} );
 
+	test( 'an add whose answer arrives after the list changed is still reported', async ( { page, requestUtils } ) => {
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, WORKED );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+
+		let release = () => {};
+		const held = new Promise< void >( ( resolve ) => ( release = resolve ) );
+		await page.route( '**/*cart*', async ( route ) => {
+			if ( route.request().method() !== 'POST' ) {
+				return route.continue();
+			}
+			await held;
+			await route.continue();
+		} );
+		await page.getByRole( 'button', { name: 'Add 4 items to cart' } ).click();
+		const recalculated = page.waitForResponse( ( r ) => r.url().includes( '/calculate' ) && r.ok() );
+		await fillWall( page, { Corners: '5' } );
+		await recalculated;
+		await expect( page.locator( '.perfqty-results' ) ).not.toHaveAttribute( 'aria-busy', 'true' );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+
+		release();
+		const added = page.locator( '.perfqty-added' );
+		await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+		for ( const line of LINES ) {
+			await expect( added ).toContainText( line );
+		}
+		await expect( page.locator( '.perfqty-results > :first-child' ) ).toHaveClass( /perfqty-added/ );
+
+		await added.getByRole( 'link', { name: 'View cart' } ).click();
+		await expect( page.locator( '.wp-block-woocommerce-cart' ) ).toBeVisible();
+		await expect( page.getByText( 'Standard block' ).first() ).toBeVisible();
+		await expect( page.getByText( 'Rebar' ).first() ).toBeVisible();
+	} );
+
 	test.describe( 'behind a page cache', () => {
 		test.use( { storageState: { cookies: [], origins: [] } } );
 		test.beforeEach( () => pageCache( 'on' ) );
