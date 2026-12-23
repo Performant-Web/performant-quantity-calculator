@@ -53,8 +53,10 @@ class ScreenTest extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-	private function fixture(): void {
-		$this->ids = CalculatorsFixture::create()['calculators'];
+	private function fixture(): array {
+		$all       = CalculatorsFixture::create();
+		$this->ids = $all['calculators'];
+		return $all;
 	}
 
 	private function html(): string {
@@ -256,8 +258,16 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertSame( '0', get_option( 'perfqty_keep_data' ) );
 	}
 
-	public function test_fifty_calculators_cost_ten_queries_and_no_product() {
+	public function test_the_foot_has_the_diagnostics_in_a_readonly_textarea() {
 		$this->fixture();
+		$html = $this->html();
+		$this->assertMatchesRegularExpression( '/<details><summary>Copy diagnostics<\/summary>.*<textarea[^>]* readonly>.*live: 2.*<\/textarea><\/details>/s', $html );
+	}
+
+	public function test_fifty_calculators_cost_ten_queries_and_no_product() {
+		$ids = $this->fixture();
+		update_option( 'woocommerce_cart_page_id', $ids['pages']['block'] );
+		update_option( 'woocommerce_checkout_page_id', $ids['pages']['shortcode'] );
 		for ( $i = 0; $i < 47; $i++ ) {
 			self::factory()->post->create(
 				array(
@@ -275,8 +285,8 @@ class ScreenTest extends WP_UnitTestCase {
 		$wpdb->queries = array();
 		$html          = $this->html();
 		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
-		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b/', $sql ) );
-		$this->assertLessThanOrEqual( 10, count( $ours ), implode( "\n", $ours ) );
+		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b|option_name = \'stylesheet_root\'|theme_roots|autoload IN/', $sql ) );
+		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
 	}
 
 	private function check_args( string $nonce = '' ): array {

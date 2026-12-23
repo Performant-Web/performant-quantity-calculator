@@ -297,4 +297,21 @@ final class Status {
 		}
 		return $line;
 	}
+
+	/**
+	 * The diagnostics text (see Diagnostics).
+	 */
+	public static function diagnostics(): string {
+		return Diagnostics::text();
+	}
+
+	/**
+	 * Our section of Site Health → Info.
+	 *
+	 * @param array<string, mixed> $info The sections so far.
+	 * @return array<string, mixed>
+	 */
+	public static function site_health( array $info ): array {
+		return Diagnostics::site_health( $info );
+	}
 }

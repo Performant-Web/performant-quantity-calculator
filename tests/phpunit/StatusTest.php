@@ -307,4 +307,48 @@ class StatusTest extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		$this->assertMatchesRegularExpression( '/<button[^>]* disabled[^>]*>Check now/', $html );
 	}
+
+	public function test_diagnostics_has_the_facts_and_none_of_the_private_things() {
+		$ids     = $this->fixture();
+		$failure = array(
+			'code'   => 'division_by_zero',
+			'line'   => 2,
+			'inputs' => array( 'length' => 12345.678 ),
+			'time'   => gmdate( 'Y-m-d H:i:s' ),
+		);
+		update_post_meta( $ids['calculators']['states'], CalculatorType::META_FAILURE, wp_slash( (string) wp_json_encode( $failure ) ) );
+		wp_trash_post( $ids['products']['adhesive'] );
+		\Performant\QuantityCalculator\Core\Jobs::cancel_all( 'check' );
+		\Performant\QuantityCalculator\Jobs::check_now();
+		\Performant\QuantityCalculator\Core\Jobs::run( 'check' );
+
+		$text = Status::diagnostics();
+		$this->assertStringContainsString( 'WooCommerce: ' . WC_VERSION, $text );
+		$this->assertStringContainsString( 'live: 2', $text );
+		$this->assertStringContainsString( 'draft: 1', $text );
+		$this->assertMatchesRegularExpression( '/#' . $ids['calculators']['wall'] . ' live, \d+ inputs, \d+ lines, problems: unavailable, failure: none/', $text );
+		$this->assertMatchesRegularExpression( '/#' . $ids['calculators']['states'] . ' live, .*failure: division_by_zero \d{4}-/', $text );
+		$this->assertMatchesRegularExpression( '/Last product check: .* UTC, finished/', $text );
+		foreach ( array( 'Wall', 'States', 'Standard block', 'Corner block', 'Adhesive', 'Rebar', '12345.678', '4.50', '18.99', 'length', '*' ) as $private ) {
+			$this->assertStringNotContainsString( $private, $text, $private );
+		}
+	}
+
+	public function test_diagnostics_has_the_newest_20_events() {
+		for ( $i = 1; $i <= 25; $i++ ) {
+			\Performant\QuantityCalculator\Core\Events::record( 'diag_test', array( 'n' => $i ) );
+		}
+		$text = Status::diagnostics();
+		$this->assertSame( 20, substr_count( $text, 'diag_test' ) );
+		$this->assertStringContainsString( 'n=25', $text );
+		$this->assertStringNotContainsString( 'n=5 ', $text . ' ' );
+	}
+
+	public function test_site_health_section_holds_the_same_text() {
+		$info = Status::site_health( array() );
+		$this->assertCount( 1, $info );
+		$section = reset( $info );
+		$this->assertSame( Status::diagnostics(), $section['fields']['diagnostics']['value'] );
+		$this->assertFalse( $section['fields']['diagnostics']['private'] );
+	}
 }
