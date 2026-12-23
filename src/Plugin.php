@@ -71,6 +71,7 @@ final class Plugin {
 		Rest::hook();
 		Admin\Editor::hook();
 		Admin\Screen::hook();
+		add_filter( 'debug_information', array( Status::class, 'site_health' ) );
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'performant-quantity', Cli::class );
 		}

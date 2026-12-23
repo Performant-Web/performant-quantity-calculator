@@ -34,4 +34,5 @@ The shortcode's text shows on the page until you remove it or turn the plugin on
 * Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.
 * The "Quantity calculator" block and the `[performant_quantity_calculator id="123"]` shortcode print a live calculator's form.
 * Uninstalling removes the calculators and the plugin's options on every site, unless "Keep data" is on; products are never touched.
+* "Copy diagnostics" at the foot of the Quantity Calculators screen and in Site Health → Info: counts, ids, problem codes and versions for support, with no formula, product name, typed value or price.
 * A privacy-policy suggestion: the plugin stores nothing about shoppers.

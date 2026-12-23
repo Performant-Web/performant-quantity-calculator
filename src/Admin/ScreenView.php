@@ -289,5 +289,15 @@ final class ScreenView {
 		wp_nonce_field( 'perfqty_keep_data' );
 		echo '<p><label><input type="checkbox" name="perfqty_keep_data" value="1"' . checked( '1', (string) get_option( Lifecycle::OPTION_KEEP, '0' ), false ) . '> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-quantity-calculator-for-woocommerce' ) . '</label></p>';
 		echo '<p><button type="submit" class="button">' . esc_html__( 'Save', 'performant-quantity-calculator-for-woocommerce' ) . '</button></p></form>';
+		self::diagnostics();
+	}
+
+	/**
+	 * "Copy diagnostics": a textarea to select and copy, with no script.
+	 */
+	private static function diagnostics(): void {
+		echo '<details><summary>' . esc_html__( 'Copy diagnostics', 'performant-quantity-calculator-for-woocommerce' ) . '</summary>';
+		echo '<p><label for="perfqty-diagnostics">' . esc_html__( 'Diagnostics', 'performant-quantity-calculator-for-woocommerce' ) . '</label></p>';
+		echo '<textarea id="perfqty-diagnostics" rows="12" class="large-text code" readonly>' . esc_textarea( Status::diagnostics() ) . '</textarea></details>';
 	}
 }
