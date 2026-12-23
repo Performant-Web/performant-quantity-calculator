@@ -1,6 +1,6 @@
 <?php
 /**
- * Rest: POST /preview (SPEC §8 F1, F4; §9).
+ * Rest: POST /preview, POST /calculate and GET /calculators (SPEC §8 F1, F4; §9).
  *
  * @package Performant\QuantityCalculator
  */
@@ -153,5 +153,165 @@ class RestTest extends WP_UnitTestCase {
 	public function test_note_filter() {
 		add_filter( 'perfqty_note', static fn() => 'Custom note' );
 		$this->assertSame( 'Custom note', $this->preview( $this->wall(), $this->values() )->get_data()['note'] );
+	}
+
+	/**
+	 * Send a calculate request.
+	 *
+	 * @param int                  $id      Calculator id.
+	 * @param array<string, mixed> $inputs  Typed values.
+	 * @param array<string, mixed> $extra   Other body fields.
+	 * @param string|null          $version Version; the calculator's own when null.
+	 * @return \WP_REST_Response
+	 */
+	private function calculate( int $id, array $inputs, array $extra = array(), ?string $version = null ) {
+		$request = new WP_REST_Request( 'POST', '/performant-quantity/v1/calculate' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body(
+			(string) wp_json_encode(
+				$extra + array(
+					'calculator' => $id,
+					'version'    => $version ?? get_post_meta( $id, '_perfqty_version', true ),
+					'inputs'     => $inputs,
+				)
+			)
+		);
+		return rest_do_request( $request );
+	}
+
+	public function test_calculate_worked_example_and_stock() {
+		wp_set_current_user( 0 );
+		$wall     = $this->ids['calculators']['wall'];
+		$response = $this->calculate( $wall, $this->values() );
+		$data     = $response->get_data();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 62, 28, 10, 1 ), wp_list_pluck( $data['rows'], 'quantity' ) );
+		foreach ( $data['rows'] as $row ) {
+			$this->assertNotSame( '', $row['working'] );
+		}
+		$this->assertSame( 4, $data['addable'] );
+		$this->assertSame( wc_price( 592.99 ), $data['total_html'] );
+		$this->assertStringContainsString( 'estimates', $data['note'] );
+		$this->assertStringContainsString( 'no-store', $response->get_headers()['Cache-Control'] );
+
+		$data = $this->calculate( $wall, array_merge( $this->values(), array( 'length' => '400' ) ) )->get_data();
+		$this->assertSame( 'short', $data['rows'][2]['state'] );
+		$this->assertSame( 'Only 40 in stock', $data['rows'][2]['state_text'] );
+		$this->assertSame( 3, $data['addable'] );
+		$this->assertSame( wc_price( 3226.45 ), $data['total_html'] );
+	}
+
+	public function test_calculate_refusals() {
+		wp_set_current_user( 0 );
+		$wall = $this->ids['calculators']['wall'];
+		$this->assertSame( 404, $this->calculate( $this->ids['calculators']['draft'], $this->values() )->get_status() );
+		$this->assertSame( 404, $this->calculate( $this->ids['pages']['plain'], $this->values() )->get_status() );
+
+		$response = $this->calculate( $wall, $this->values(), array(), 'old' );
+		$data     = $response->get_data();
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfqty_changed', $data['code'] );
+		$this->assertSame( array( 'length', 'height', 'openings', 'corners' ), wp_list_pluck( $data['data']['form']['inputs'], 'key' ) );
+		$this->assertSame( get_post_meta( $wall, '_perfqty_version', true ), $data['data']['form']['version'] );
+
+		$this->assertSame( 200, $this->calculate( $wall, array_merge( $this->values(), array( 'openings' => '21,5' ) ) )->get_status() );
+		foreach ( array( '21.5.1', '1e3', '' ) as $bad ) {
+			$response = $this->calculate( $wall, array_merge( $this->values(), array( 'openings' => $bad ) ) );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'Enter a number.', ( (array) $response->get_data()['data']['errors'] )['openings'] );
+		}
+
+		$big = $this->calculate( $wall, $this->values(), array( 'pad' => str_repeat( 'x', 5000 ) ) );
+		$this->assertSame( 413, $big->get_status() );
+		$this->assertSame( 'perfqty_too_large', $big->get_data()['code'] );
+
+		$plain = $this->calculate( $wall, $this->values() )->get_data();
+		$more  = array(
+			'product_id' => 999,
+			'quantity'   => 50,
+		);
+		$extra = $this->calculate( $wall, $this->values(), $more )->get_data();
+		$this->assertSame( $plain, $extra );
+	}
+
+	public function test_calculate_failure_is_recorded_once() {
+		wp_set_current_user( 0 );
+		$wall                              = $this->ids['calculators']['wall'];
+		$definition                        = Definition::load( $wall );
+		$definition['lines'][0]['formula'] = 'length / (height - 8)';
+		Definition::store( $wall, $definition );
+		$response = $this->calculate( $wall, $this->values() );
+		$data     = $response->get_data();
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( 'perfqty_formula_failed', $data['code'] );
+		$this->assertSame( 'division_by_zero', $data['data']['code'] );
+		$this->assertSame( 1, $data['data']['line'] );
+		$first = get_post_meta( $wall, '_perfqty_failure', true );
+		$this->assertNotSame( '', $first );
+		$this->calculate( $wall, $this->values() );
+		$this->assertSame( $first, get_post_meta( $wall, '_perfqty_failure', true ) );
+	}
+
+	public function test_calculate_budget() {
+		wp_set_current_user( 0 );
+		$wall = $this->ids['calculators']['wall'];
+		$this->calculate( $wall, $this->values() ); // Warm the caches a front-end request would have.
+		$loads = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $name ) use ( &$loads ) {
+				++$loads;
+				return $name;
+			}
+		);
+		$carts = did_action( 'woocommerce_load_cart_from_session' );
+		$this->calculate( $wall, $this->values() );
+		$this->assertSame( 5, $loads );
+		$this->assertSame( $carts, did_action( 'woocommerce_load_cart_from_session' ) );
+
+		global $wpdb;
+		$wpdb->queries = array();
+		$wpdb->flush();
+		$mine = static function () use ( $wpdb ): int {
+			$n = 0;
+			foreach ( (array) $wpdb->queries as $q ) {
+				if ( str_contains( $q[2], 'Performant\\QuantityCalculator\\' ) && ! preg_match( '/wc_get_product|WC_|wc_price|wc_get_price/', $q[2] ) ) {
+					++$n;
+				}
+			}
+			return $n;
+		};
+		$this->assertLessThanOrEqual( 3, $mine() );
+	}
+
+	public function test_calculate_loads_the_cart_for_a_logged_in_visitor() {
+		$this->as_user( 'customer' );
+		WC()->cart = null;
+		$this->calculate( $this->ids['calculators']['wall'], $this->values() );
+		$this->assertNotNull( WC()->cart );
+	}
+
+	public function test_calculators_list() {
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'GET', '/performant-quantity/v1/calculators' );
+		$this->assertSame( 401, rest_do_request( $request )->get_status() );
+		$this->as_user( 'subscriber' );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->as_user( 'author' );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'   => $this->ids['calculators']['states'],
+					'name' => 'States',
+				),
+				array(
+					'id'   => $this->ids['calculators']['wall'],
+					'name' => 'Wall',
+				),
+			),
+			$response->get_data()
+		);
 	}
 }

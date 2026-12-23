@@ -1,6 +1,6 @@
 <?php
 /**
- * The REST routes (SPEC §9). This one: the editor's test panel.
+ * The REST routes (SPEC §9): the editor's test panel, the shopper's list and the block's chooser.
  *
  * @package Performant\QuantityCalculator
  */
@@ -31,6 +31,24 @@ final class Rest {
 	 * Register the routes.
 	 */
 	public static function register_routes(): void {
+		register_rest_route(
+			self::NAMESPACE,
+			'/calculate',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'calculate' ),
+				'permission_callback' => static fn(): bool => function_exists( 'WC' ) && Plugin::woocommerce_ready(),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/calculators',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( self::class, 'calculators' ),
+				'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ),
+			)
+		);
 		register_rest_route(
 			self::NAMESPACE,
 			'/preview',
@@ -92,15 +110,126 @@ final class Rest {
 		if ( function_exists( 'WC' ) && null === WC()->cart && function_exists( 'wc_load_cart' ) ) {
 			wc_load_cart();
 		}
+		return self::answer( $result['rows'], Definition::version( $definition['inputs'] ), self::note( $definition, $id ) );
+	}
+
+	/**
+	 * POST /calculate: the shopper's list (F4, steps 0 to 6).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function calculate( WP_REST_Request $request ) {
+		if ( strlen( (string) $request->get_body() ) > 4096 ) {
+			return self::error( 'perfqty_too_large', __( 'That request is too large.', 'performant-quantity-calculator-for-woocommerce' ), 413 );
+		}
+		$body = (array) $request->get_json_params();
+		$id   = (int) ( $body['calculator'] ?? 0 );
+		// Only the id, the version and the typed values are read (SPEC §6.5).
+		$definition = CalculatorType::is_live( $id ) ? Definition::load( $id ) : null;
+		if ( null === $definition ) {
+			return self::error( 'perfqty_not_found', __( 'This calculator is no longer available.', 'performant-quantity-calculator-for-woocommerce' ), 404 );
+		}
+		$version = Definition::version( (array) $definition['inputs'] );
+		$sent    = $body['version'] ?? '';
+		if ( ! is_string( $sent ) || (string) get_post_meta( $id, CalculatorType::META_VERSION, true ) !== $sent ) {
+			return self::error(
+				'perfqty_changed',
+				__( 'This calculator has changed. Reload the page.', 'performant-quantity-calculator-for-woocommerce' ),
+				409,
+				array( 'form' => self::form( $definition, $version ) )
+			);
+		}
+		$typed  = $body['inputs'] ?? array();
+		$parsed = Inputs::parse( (array) $definition['inputs'], is_array( $typed ) ? $typed : array() );
+		if ( empty( $parsed['ok'] ) || ! isset( $parsed['values'] ) ) {
+			return self::error(
+				'perfqty_bad_input',
+				__( 'Check the values you entered.', 'performant-quantity-calculator-for-woocommerce' ),
+				400,
+				array( 'errors' => (object) ( $parsed['errors'] ?? array() ) )
+			);
+		}
+		$result = Calculation::run( $definition, $parsed['values'] );
+		if ( empty( $result['ok'] ) ) {
+			$code = (string) $result['code'];
+			$line = (int) $result['line'];
+			Problems::record_failure( $id, $code, $line, $parsed['values'] );
+			return self::error( 'perfqty_formula_failed', self::formula_text( $code ), 422, compact( 'code', 'line' ) );
+		}
+		if ( self::has_session() && null === WC()->cart && function_exists( 'wc_load_cart' ) ) {
+			wc_load_cart();
+		}
+		return self::answer( $result['rows'], $version, self::note( $definition, $id ) );
+	}
+
+	/**
+	 * GET /calculators: the live calculators, by name, for the block's chooser.
+	 */
+	public static function calculators(): WP_REST_Response {
+		$list = array();
+		foreach ( CalculatorType::live_ids() as $id ) {
+			$list[] = array(
+				'id'   => $id,
+				'name' => get_the_title( $id ),
+			);
+		}
+		usort( $list, static fn( array $a, array $b ): int => strnatcasecmp( $a['name'], $b['name'] ) );
+		$response = new WP_REST_Response( $list );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Is this a logged-in visitor, or one with a WooCommerce session cookie (F4 step 5)?
+	 */
+	private static function has_session(): bool {
+		if ( is_user_logged_in() ) {
+			return true;
+		}
+		foreach ( array_keys( $_COOKIE ) as $name ) {
+			if ( str_starts_with( (string) $name, 'wp_woocommerce_session_' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The current form, for a page that is out of date (F4 step 2).
+	 *
+	 * @param array<string, mixed> $definition A stored definition.
+	 * @param string               $version    Its form version.
+	 * @return array<string, mixed>
+	 */
+	private static function form( array $definition, string $version ): array {
+		$fields = array();
+		foreach ( (array) $definition['inputs'] as $input ) {
+			$fields[] = array_intersect_key( (array) $input, array_flip( array( 'key', 'label', 'unit', 'help', 'default', 'min', 'max', 'whole' ) ) );
+		}
+		return array(
+			'version' => $version,
+			'inputs'  => $fields,
+		);
+	}
+
+	/**
+	 * F4's 200 answer for a successful calculation.
+	 *
+	 * @param array<int, array<string, mixed>> $calc_rows Calculation's rows.
+	 * @param string                           $version   Form version.
+	 * @param string                           $note      The note.
+	 */
+	private static function answer( array $calc_rows, string $version, string $note ): WP_REST_Response {
 		$check    = new ProductCheck();
-		$rows     = $check->rows( $result['rows'] );
+		$rows     = $check->rows( $calc_rows );
 		$response = new WP_REST_Response(
 			array(
-				'version'    => Definition::version( $definition['inputs'] ),
+				'version'    => $version,
 				'rows'       => $rows,
 				'addable'    => $check->addable( $rows ),
 				'total_html' => $check->total_html( $rows ),
-				'note'       => self::note( $definition, $id ),
+				'note'       => $note,
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );
