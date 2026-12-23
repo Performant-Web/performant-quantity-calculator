@@ -351,4 +351,30 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( Status::diagnostics(), $section['fields']['diagnostics']['value'] );
 		$this->assertFalse( $section['fields']['diagnostics']['private'] );
 	}
+
+	public function test_calculator_lines_are_the_same_from_the_screen_and_from_site_health() {
+		$this->fixture();
+		$ids = get_posts(
+			array(
+				'post_type'   => CalculatorType::POST_TYPE,
+				'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'fields'      => 'ids',
+				'numberposts' => -1,
+			)
+		);
+		// Handed over in the list's order (newest first); the lines still come out by id ascending.
+		$screen = Status::diagnostics( array_reverse( $ids ) );
+		$lookup = Status::diagnostics();
+		$info   = Status::site_health( array() );
+		$health = reset( $info )['fields']['diagnostics']['value'];
+		$pick   = static fn( string $text ): array => array_values( array_filter( explode( "\n", $text ), static fn( string $l ): bool => 0 === strpos( $l, 'Calculators:' ) || 1 === preg_match( '/^#\d+ /', $l ) ) );
+		$lines  = $pick( $lookup );
+		$this->assertGreaterThan( 1, count( $lines ) );
+		$this->assertSame( $lines, $pick( $screen ) );
+		$this->assertSame( $lines, $pick( $health ) );
+		$numbers = array_map( static fn( string $l ): int => (int) substr( $l, 1 ), array_slice( $lines, 1 ) );
+		$sorted  = $numbers;
+		sort( $sorted );
+		$this->assertSame( $sorted, $numbers );
+	}
 }

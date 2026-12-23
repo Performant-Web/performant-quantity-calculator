@@ -8,7 +8,10 @@
 namespace Performant\QuantityCalculator\Admin;
 
 use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Core\Events;
+use Performant\QuantityCalculator\Core\Jobs as Runner;
 use Performant\QuantityCalculator\Definition;
+use Performant\QuantityCalculator\Diagnostics;
 use Performant\QuantityCalculator\Jobs;
 use Performant\QuantityCalculator\Lifecycle;
 use Performant\QuantityCalculator\Problems;
@@ -30,6 +33,8 @@ final class ScreenView {
 		$ask    = isset( $_GET['perfqty_action'], $_GET['id'] ) && 'delete' === $_GET['perfqty_action'] ? get_post( absint( $_GET['id'] ) ) : null;
 		$result = isset( $_GET['done'] ) ? sanitize_key( wp_unslash( $_GET['done'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification
+		// Our four options that are not autoloaded, in one query instead of four (§10).
+		wp_prime_option_caches( array( Lifecycle::OPTION_STATE, Lifecycle::OPTION_KEEP, Runner::OPTION, Events::OPTION ) );
 		echo '<div class="wrap"><h1 class="wp-heading-inline">' . esc_html__( 'Quantity Calculators', 'performant-quantity-calculator-for-woocommerce' ) . '</h1> ';
 		self::add_button();
 		echo '<hr class="wp-header-end">';
@@ -37,6 +42,7 @@ final class ScreenView {
 		Status::render( Status::header() );
 		$progress = Jobs::progress();
 		self::progress_line( $progress );
+		$known = null;
 		if ( $ask instanceof WP_Post && CalculatorType::POST_TYPE === $ask->post_type && 'trash' === $ask->post_status ) {
 			self::question( $ask );
 		} else {
@@ -44,9 +50,12 @@ final class ScreenView {
 			if ( ! $trash ) {
 				self::check_form( $progress['running'] || $progress['waiting'] );
 			}
-			self::table( self::posts( $trash ), $trash );
+			$posts = self::posts( $trash );
+			self::table( $posts, $trash );
+			// The list holds every calculator in the main view when it holds all of them: Diagnostics reuses it.
+			$known = ! $trash && CalculatorType::count() <= count( $posts ) ? array_map( static fn( WP_Post $post ): int => $post->ID, $posts ) : null;
 		}
-		self::foot();
+		self::foot( $known );
 		echo '</div>';
 	}
 
@@ -167,12 +176,15 @@ final class ScreenView {
 					'date' => 'DESC',
 					'ID'   => 'DESC',
 				),
+				'fields'                 => 'ids',
 				'no_found_rows'          => true,
-				'update_post_meta_cache' => true,
 				'update_post_term_cache' => false,
 			)
 		);
-		return array_values( array_filter( (array) $query->posts, fn( $post ) => $post instanceof WP_Post ) );
+		$ids   = array_map( static fn( $post ): int => (int) ( $post instanceof WP_Post ? $post->ID : $post ), (array) $query->posts );
+		// One fetch of the posts and their meta, with the cart and checkout pages that Copy diagnostics reads.
+		_prime_post_caches( array_merge( $ids, array_values( array_filter( Diagnostics::pages() ) ) ), false, true );
+		return array_values( array_filter( array_map( static fn( int $id ) => get_post( $id ), $ids ), fn( $post ) => $post instanceof WP_Post ) );
 	}
 
 	/**
@@ -283,21 +295,25 @@ final class ScreenView {
 
 	/**
 	 * The foot: "Keep data".
+	 *
+	 * @param int[]|null $known Ids of every calculator the list already loaded, or null.
 	 */
-	private static function foot(): void {
+	private static function foot( ?array $known ): void {
 		echo '<form method="post" action="' . esc_url( Screen::url() ) . '"><input type="hidden" name="perfqty_action" value="keep_data">';
 		wp_nonce_field( 'perfqty_keep_data' );
 		echo '<p><label><input type="checkbox" name="perfqty_keep_data" value="1"' . checked( '1', (string) get_option( Lifecycle::OPTION_KEEP, '0' ), false ) . '> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-quantity-calculator-for-woocommerce' ) . '</label></p>';
 		echo '<p><button type="submit" class="button">' . esc_html__( 'Save', 'performant-quantity-calculator-for-woocommerce' ) . '</button></p></form>';
-		self::diagnostics();
+		self::diagnostics( $known );
 	}
 
 	/**
 	 * "Copy diagnostics": a textarea to select and copy, with no script.
+	 *
+	 * @param int[]|null $known Ids of every calculator the list already loaded, or null.
 	 */
-	private static function diagnostics(): void {
+	private static function diagnostics( ?array $known ): void {
 		echo '<details><summary>' . esc_html__( 'Copy diagnostics', 'performant-quantity-calculator-for-woocommerce' ) . '</summary>';
 		echo '<p><label for="perfqty-diagnostics">' . esc_html__( 'Diagnostics', 'performant-quantity-calculator-for-woocommerce' ) . '</label></p>';
-		echo '<textarea id="perfqty-diagnostics" rows="12" class="large-text code" readonly>' . esc_textarea( Status::diagnostics() ) . '</textarea></details>';
+		echo '<textarea id="perfqty-diagnostics" rows="12" class="large-text code" readonly>' . esc_textarea( Status::diagnostics( $known ) ) . '</textarea></details>';
 	}
 }

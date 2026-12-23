@@ -19,9 +19,11 @@ final class Diagnostics {
 
 	/**
 	 * The whole text.
+	 *
+	 * @param int[]|null $known Ids of every calculator the caller already loaded with its meta (no second query), or null to look them up.
 	 */
-	public static function text(): string {
-		return implode( "\n", array_merge( self::environment(), self::site(), self::software(), self::calculators(), self::check(), self::events() ) );
+	public static function text( ?array $known = null ): string {
+		return implode( "\n", array_merge( self::environment(), self::site(), self::software(), self::calculators( $known ), self::check(), self::events() ) );
 	}
 
 	/**
@@ -78,10 +80,7 @@ final class Diagnostics {
 	 */
 	private static function site(): array {
 		$hpos  = class_exists( \Automattic\WooCommerce\Utilities\OrderUtil::class ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
-		$pages = array(
-			'cart'     => function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'cart' ) : 0,
-			'checkout' => function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'checkout' ) : 0,
-		);
+		$pages = self::pages();
 		// One query for both pages, which also fills the post cache for has_block().
 		$found = array_filter( $pages, static fn( int $id ): bool => $id > 0 );
 		if ( array() !== $found ) {
@@ -92,6 +91,18 @@ final class Diagnostics {
 			self::line( __( 'HPOS', 'performant-quantity-calculator-for-woocommerce' ), $hpos ? __( 'on', 'performant-quantity-calculator-for-woocommerce' ) : __( 'off', 'performant-quantity-calculator-for-woocommerce' ) ),
 			self::line( __( 'Cart page', 'performant-quantity-calculator-for-woocommerce' ), self::page_kind( $pages['cart'], 'cart' ) ),
 			self::line( __( 'Checkout page', 'performant-quantity-calculator-for-woocommerce' ), self::page_kind( $pages['checkout'], 'checkout' ) ),
+		);
+	}
+
+	/**
+	 * The cart and checkout page ids, 0 when none. The screen primes them with its list.
+	 *
+	 * @return array<string, int>
+	 */
+	public static function pages(): array {
+		return array(
+			'cart'     => function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'cart' ) : 0,
+			'checkout' => function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'checkout' ) : 0,
 		);
 	}
 
@@ -114,8 +125,8 @@ final class Diagnostics {
 	 * @return string[]
 	 */
 	private static function software(): array {
-		$theme = wp_get_theme();
-		$lines = array( self::line( __( 'Theme', 'performant-quantity-calculator-for-woocommerce' ), $theme->get( 'Name' ) . ' ' . $theme->get( 'Version' ) ) );
+		// The slug only: wp_get_theme() reads the theme's files and options, which costs queries on our screen (§10).
+		$lines = array( self::line( __( 'Theme', 'performant-quantity-calculator-for-woocommerce' ), get_stylesheet() ) );
 		$all   = function_exists( 'get_plugins' ) ? get_plugins() : array();
 		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
 			if ( isset( $all[ $file ] ) ) {
@@ -128,10 +139,11 @@ final class Diagnostics {
 	/**
 	 * Counts by state and one line per calculator not in the trash. No titles.
 	 *
+	 * @param int[]|null $known Ids already loaded with their meta, or null.
 	 * @return string[]
 	 */
-	private static function calculators(): array {
-		$posts  = get_posts(
+	private static function calculators( ?array $known = null ): array {
+		$posts  = null !== $known ? $known : get_posts(
 			array(
 				'post_type'              => CalculatorType::POST_TYPE,
 				'post_status'            => array( 'publish', 'draft', 'pending', 'private', 'future' ),
@@ -150,8 +162,9 @@ final class Diagnostics {
 			'draft'   => 0,
 		);
 		$detail = array();
+		$posts  = array_map( 'intval', $posts );
+		sort( $posts );
 		foreach ( $posts as $id ) {
-			$id    = (int) $id;
 			$state = CalculatorType::state( $id );
 			++$count[ $state ];
 			$detail[] = self::calculator_line( $id, $state );
