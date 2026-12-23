@@ -9,6 +9,7 @@ namespace Performant\QuantityCalculator\Admin;
 
 use Performant\QuantityCalculator\CalculatorType;
 use Performant\QuantityCalculator\Definition;
+use Performant\QuantityCalculator\Jobs;
 use Performant\QuantityCalculator\Lifecycle;
 use Performant\QuantityCalculator\Problems;
 use Performant\QuantityCalculator\Status;
@@ -34,10 +35,15 @@ final class ScreenView {
 		echo '<hr class="wp-header-end">';
 		self::message( $result );
 		Status::render( Status::header() );
+		$progress = Jobs::progress();
+		self::progress_line( $progress );
 		if ( $ask instanceof WP_Post && CalculatorType::POST_TYPE === $ask->post_type && 'trash' === $ask->post_status ) {
 			self::question( $ask );
 		} else {
 			self::views( $trash );
+			if ( ! $trash ) {
+				self::check_form( $progress['running'] || $progress['waiting'] );
+			}
 			self::table( self::posts( $trash ), $trash );
 		}
 		self::foot();
@@ -63,15 +69,54 @@ final class ScreenView {
 	 */
 	private static function message( string $result ): void {
 		$text = array(
-			'trashed'  => __( 'Calculator moved to the trash.', 'performant-quantity-calculator-for-woocommerce' ),
-			'restored' => __( 'Calculator restored as a draft.', 'performant-quantity-calculator-for-woocommerce' ),
-			'deleted'  => __( 'Calculator deleted.', 'performant-quantity-calculator-for-woocommerce' ),
-			'keep'     => __( 'Saved.', 'performant-quantity-calculator-for-woocommerce' ),
-			'cap'      => CalculatorType::cap_message(),
+			'trashed'       => __( 'Calculator moved to the trash.', 'performant-quantity-calculator-for-woocommerce' ),
+			'restored'      => __( 'Calculator restored as a draft.', 'performant-quantity-calculator-for-woocommerce' ),
+			'deleted'       => __( 'Calculator deleted.', 'performant-quantity-calculator-for-woocommerce' ),
+			'keep'          => __( 'Saved.', 'performant-quantity-calculator-for-woocommerce' ),
+			'cap'           => CalculatorType::cap_message(),
+			'check_started' => __( 'Product check started. Reload this page to see the result.', 'performant-quantity-calculator-for-woocommerce' ),
+			'check_running' => __( 'A check is already running.', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 		if ( isset( $text[ $result ] ) ) {
-			printf( '<div class="notice %s inline"><p>%s</p></div>', 'cap' === $result ? 'notice-warning' : 'notice-success', esc_html( $text[ $result ] ) );
+			$class = array(
+				'cap'           => 'notice-warning',
+				'check_started' => 'notice-info',
+				'check_running' => 'notice-info',
+			);
+			printf( '<div class="notice %s inline"><p>%s</p></div>', esc_attr( $class[ $result ] ?? 'notice-success' ), esc_html( $text[ $result ] ) );
 		}
+	}
+
+	/**
+	 * While a check runs: how far it is.
+	 *
+	 * @param array{running: bool, waiting: bool, checked: int, total: int} $progress From Jobs::progress().
+	 */
+	private static function progress_line( array $progress ): void {
+		if ( ! $progress['running'] && ! $progress['waiting'] ) {
+			return;
+		}
+		$total = $progress['total'] > 0 ? $progress['total'] : count( CalculatorType::live_ids() );
+		$text  = sprintf(
+			/* translators: 1: calculators checked so far, 2: calculators to check. */
+			__( 'Checking products: %1$s of %2$s calculators done. Reload this page to see the result.', 'performant-quantity-calculator-for-woocommerce' ),
+			number_format_i18n( $progress['checked'] ),
+			number_format_i18n( $total )
+		);
+		echo '<div class="notice notice-info inline"><p>' . esc_html( $text ) . '</p></div>';
+	}
+
+	/**
+	 * The "Check now" button, in the list's top bar; disabled during a run.
+	 *
+	 * @param bool $busy Whether a run is in progress.
+	 */
+	private static function check_form( bool $busy ): void {
+		echo '<form method="post" action="' . esc_url( Screen::url() ) . '"><div class="tablenav top"><div class="alignleft actions">';
+		echo '<input type="hidden" name="perfqty_action" value="check_now">';
+		wp_nonce_field( 'perfqty_check_now' );
+		echo '<button type="submit" class="button"' . ( $busy ? ' disabled' : '' ) . '>' . esc_html__( 'Check now', 'performant-quantity-calculator-for-woocommerce' ) . '</button>';
+		echo '</div></div></form>';
 	}
 
 	/**
