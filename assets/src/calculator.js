@@ -141,9 +141,12 @@ function perfqtySetup( root ) {
 	};
 	const showErrors = ( errors ) => {
 		message( '' );
-		region.querySelectorAll( '.perfqty-status' ).forEach( ( e ) => {
-			e.remove();
-		} );
+		// Only the region's own status line: the added box's heading is also a .perfqty-status, inside the box.
+		region
+			.querySelectorAll( ':scope > .perfqty-status' )
+			.forEach( ( e ) => {
+				e.remove();
+			} );
 		inputs().forEach( ( i ) => {
 			if ( ! errors[ i.name ] ) {
 				return;
