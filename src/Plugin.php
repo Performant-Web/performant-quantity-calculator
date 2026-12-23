@@ -66,6 +66,7 @@ final class Plugin {
 		Lifecycle::hook();
 		Rest::hook();
 		Admin\Editor::hook();
+		Admin\Screen::hook();
 	}
 
 	/**

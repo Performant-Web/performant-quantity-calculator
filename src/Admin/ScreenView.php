@@ -1,0 +1,248 @@
+<?php
+/**
+ * Drawing WooCommerce → Quantity Calculators (SPEC §8 F6).
+ *
+ * @package Performant\QuantityCalculator
+ */
+
+namespace Performant\QuantityCalculator\Admin;
+
+use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Definition;
+use Performant\QuantityCalculator\Lifecycle;
+use Performant\QuantityCalculator\Problems;
+use Performant\QuantityCalculator\Status;
+use WP_Post;
+use WP_Query;
+
+/**
+ * Prints the screen: header, list or trash view or the delete question, and the foot. Reads only; Screen acts.
+ */
+final class ScreenView {
+
+	/**
+	 * The page.
+	 */
+	public static function render(): void {
+		// phpcs:disable WordPress.Security.NonceVerification -- Only chooses what to draw; nothing is changed here.
+		$trash  = isset( $_GET['view'] ) && 'trash' === $_GET['view'];
+		$ask    = isset( $_GET['perfqty_action'], $_GET['id'] ) && 'delete' === $_GET['perfqty_action'] ? get_post( absint( $_GET['id'] ) ) : null;
+		$result = isset( $_GET['done'] ) ? sanitize_key( wp_unslash( $_GET['done'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification
+		echo '<div class="wrap"><h1 class="wp-heading-inline">' . esc_html__( 'Quantity Calculators', 'performant-quantity-calculator-for-woocommerce' ) . '</h1> ';
+		self::add_button();
+		echo '<hr class="wp-header-end">';
+		self::message( $result );
+		Status::render( Status::header() );
+		if ( $ask instanceof WP_Post && CalculatorType::POST_TYPE === $ask->post_type && 'trash' === $ask->post_status ) {
+			self::question( $ask );
+		} else {
+			self::views( $trash );
+			self::table( self::posts( $trash ), $trash );
+		}
+		self::foot();
+		echo '</div>';
+	}
+
+	/**
+	 * "Add calculator": a link, or a disabled button at the cap.
+	 */
+	private static function add_button(): void {
+		$label = __( 'Add calculator', 'performant-quantity-calculator-for-woocommerce' );
+		if ( CalculatorType::at_cap() ) {
+			echo '<button type="button" class="page-title-action" disabled>' . esc_html( $label ) . '</button>';
+			return;
+		}
+		echo '<a class="page-title-action" href="' . esc_url( admin_url( 'post-new.php?post_type=' . CalculatorType::POST_TYPE ) ) . '">' . esc_html( $label ) . '</a>';
+	}
+
+	/**
+	 * The result of the last action, from a fixed list.
+	 *
+	 * @param string $result The `done` value.
+	 */
+	private static function message( string $result ): void {
+		$text = array(
+			'trashed'  => __( 'Calculator moved to the trash.', 'performant-quantity-calculator-for-woocommerce' ),
+			'restored' => __( 'Calculator restored as a draft.', 'performant-quantity-calculator-for-woocommerce' ),
+			'deleted'  => __( 'Calculator deleted.', 'performant-quantity-calculator-for-woocommerce' ),
+			'keep'     => __( 'Saved.', 'performant-quantity-calculator-for-woocommerce' ),
+			'cap'      => CalculatorType::cap_message(),
+		);
+		if ( isset( $text[ $result ] ) ) {
+			printf( '<div class="notice %s inline"><p>%s</p></div>', 'cap' === $result ? 'notice-warning' : 'notice-success', esc_html( $text[ $result ] ) );
+		}
+	}
+
+	/**
+	 * All and Trash links; Trash only when something is in it.
+	 *
+	 * @param bool $trash Whether the trash view is open.
+	 */
+	private static function views( bool $trash ): void {
+		$in_trash = self::trash_count();
+		if ( 0 === $in_trash && ! $trash ) {
+			return;
+		}
+		/* translators: %d: number of calculators. */
+		$all = sprintf( __( 'All (%d)', 'performant-quantity-calculator-for-woocommerce' ), CalculatorType::count() );
+		/* translators: %d: number of calculators in the trash. */
+		$bin = sprintf( __( 'Trash (%d)', 'performant-quantity-calculator-for-woocommerce' ), $in_trash );
+		printf(
+			'<ul class="subsubsub"><li><a href="%s"%s>%s</a> | </li><li><a href="%s"%s>%s</a></li></ul><br class="clear">',
+			esc_url( Screen::url() ),
+			$trash ? '' : ' class="current" aria-current="page"',
+			esc_html( $all ),
+			esc_url( Screen::url( array( 'view' => 'trash' ) ) ),
+			$trash ? ' class="current" aria-current="page"' : '',
+			esc_html( $bin )
+		);
+	}
+
+	/**
+	 * How many calculators are in the trash.
+	 */
+	private static function trash_count(): int {
+		return (int) ( (array) wp_count_posts( CalculatorType::POST_TYPE ) )['trash'];
+	}
+
+	/**
+	 * The calculators to list: one query, newest first, the meta read in one go.
+	 *
+	 * @param bool $trash Trashed ones instead of the rest.
+	 * @return WP_Post[]
+	 */
+	private static function posts( bool $trash ): array {
+		$query = new WP_Query(
+			array(
+				'post_type'              => CalculatorType::POST_TYPE,
+				'post_status'            => $trash ? 'trash' : array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'posts_per_page'         => CalculatorType::max(), // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- Bounded by the cap (§9).
+				'orderby'                => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		return array_values( array_filter( (array) $query->posts, fn( $post ) => $post instanceof WP_Post ) );
+	}
+
+	/**
+	 * The table, or nothing when there is nothing to list (the header says so).
+	 *
+	 * @param WP_Post[] $posts The calculators.
+	 * @param bool      $trash Whether this is the trash view.
+	 */
+	private static function table( array $posts, bool $trash ): void {
+		if ( array() === $posts ) {
+			if ( $trash ) {
+				echo '<p>' . esc_html__( 'The trash is empty.', 'performant-quantity-calculator-for-woocommerce' ) . '</p>';
+			}
+			return;
+		}
+		$heads = array(
+			__( 'Name', 'performant-quantity-calculator-for-woocommerce' ),
+			__( 'Status', 'performant-quantity-calculator-for-woocommerce' ),
+			__( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ),
+			__( 'Lines', 'performant-quantity-calculator-for-woocommerce' ),
+			__( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ),
+			__( 'Problems', 'performant-quantity-calculator-for-woocommerce' ),
+		);
+		echo '<table class="wp-list-table widefat fixed striped"><thead><tr>';
+		foreach ( $heads as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $posts as $post ) {
+			self::row( $post, $trash );
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * One row.
+	 *
+	 * @param WP_Post $post  The calculator.
+	 * @param bool    $trash Whether this is the trash view.
+	 */
+	private static function row( WP_Post $post, bool $trash ): void {
+		$definition = Definition::load( $post->ID ) ?? array();
+		$problems   = count( Problems::get( $post->ID ) );
+		$name       = '' === $post->post_title ? (string) $post->ID : $post->post_title;
+		echo '<tr><td class="column-primary">';
+		if ( $trash ) {
+			echo '<strong>' . esc_html( $name ) . '</strong>';
+		} else {
+			echo '<strong><a href="' . esc_url( (string) get_edit_post_link( $post->ID, 'raw' ) ) . '">' . esc_html( $name ) . '</a></strong>';
+		}
+		echo '<div class="row-actions">' . self::actions( $post, $trash ) . '</div></td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		echo '<td>' . esc_html( $trash ? __( 'In the trash', 'performant-quantity-calculator-for-woocommerce' ) : self::status_of( $post ) ) . '</td>';
+		echo '<td>' . (int) count( (array) ( $definition['inputs'] ?? array() ) ) . '</td>';
+		echo '<td>' . (int) count( (array) ( $definition['lines'] ?? array() ) ) . '</td>';
+		echo '<td><code>[performant_quantity_calculator id="' . (int) $post->ID . '"]</code></td>';
+		echo '<td>' . ( $problems > 0 ? (int) $problems : '&mdash;' ) . '</td></tr>';
+	}
+
+	/**
+	 * Live, Changes not live or Draft.
+	 *
+	 * @param WP_Post $post The calculator.
+	 */
+	private static function status_of( WP_Post $post ): string {
+		if ( ! CalculatorType::is_live( $post ) ) {
+			return __( 'Draft', 'performant-quantity-calculator-for-woocommerce' );
+		}
+		return '' === (string) get_post_meta( $post->ID, CalculatorType::META_DRAFT, true )
+			? __( 'Live', 'performant-quantity-calculator-for-woocommerce' )
+			: __( 'Changes not live', 'performant-quantity-calculator-for-woocommerce' );
+	}
+
+	/**
+	 * The row's links, already escaped.
+	 *
+	 * @param WP_Post $post  The calculator.
+	 * @param bool    $trash Whether this is the trash view.
+	 */
+	private static function actions( WP_Post $post, bool $trash ): string {
+		$extra = $trash ? array( 'view' => 'trash' ) : array();
+		$link  = function ( string $action, string $label ) use ( $post, $extra ): string {
+			$url = wp_nonce_url( Screen::url( array_merge( array( 'perfqty_action' => $action, 'id' => $post->ID ), $extra ) ), 'perfqty_' . $action . '_' . $post->ID ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			return sprintf( '<span class="%s"><a href="%s">%s</a></span>', esc_attr( $action ), esc_url( $url ), esc_html( $label ) );
+		};
+		$parts = $trash
+			? array( $link( 'restore', __( 'Restore', 'performant-quantity-calculator-for-woocommerce' ) ), $link( 'delete', __( 'Delete permanently', 'performant-quantity-calculator-for-woocommerce' ) ) )
+			: array(
+				sprintf( '<span class="edit"><a href="%s">%s</a></span>', esc_url( (string) get_edit_post_link( $post->ID, 'raw' ) ), esc_html__( 'Edit', 'performant-quantity-calculator-for-woocommerce' ) ),
+				$link( 'trash', __( 'Trash', 'performant-quantity-calculator-for-woocommerce' ) ),
+			);
+		return implode( ' | ', $parts );
+	}
+
+	/**
+	 * "Delete for good?": a form that posts to the screen, and a way back.
+	 *
+	 * @param WP_Post $post The trashed calculator.
+	 */
+	private static function question( WP_Post $post ): void {
+		/* translators: %s: the calculator's name. */
+		$text = sprintf( __( 'Delete "%s" for good? This cannot be undone.', 'performant-quantity-calculator-for-woocommerce' ), $post->post_title );
+		echo '<form method="post" action="' . esc_url( Screen::url() ) . '"><p>' . esc_html( $text ) . '</p>';
+		echo '<input type="hidden" name="perfqty_action" value="delete_now"><input type="hidden" name="id" value="' . (int) $post->ID . '">';
+		wp_nonce_field( 'perfqty_delete_' . $post->ID );
+		echo '<button type="submit" class="button button-primary">' . esc_html__( 'Delete', 'performant-quantity-calculator-for-woocommerce' ) . '</button> ';
+		echo '<a class="button" href="' . esc_url( Screen::url( array( 'view' => 'trash' ) ) ) . '">' . esc_html__( 'Cancel', 'performant-quantity-calculator-for-woocommerce' ) . '</a></form>';
+	}
+
+	/**
+	 * The foot: "Keep data".
+	 */
+	private static function foot(): void {
+		echo '<form method="post" action="' . esc_url( Screen::url() ) . '"><input type="hidden" name="perfqty_action" value="keep_data">';
+		wp_nonce_field( 'perfqty_keep_data' );
+		echo '<p><label><input type="checkbox" name="perfqty_keep_data" value="1"' . checked( '1', (string) get_option( Lifecycle::OPTION_KEEP, '0' ), false ) . '> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-quantity-calculator-for-woocommerce' ) . '</label></p>';
+		echo '<p><button type="submit" class="button">' . esc_html__( 'Save', 'performant-quantity-calculator-for-woocommerce' ) . '</button></p></form>';
+	}
+}

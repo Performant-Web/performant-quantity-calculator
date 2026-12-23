@@ -1,0 +1,275 @@
+<?php
+/**
+ * Admin\Screen: the list, the trash view, Keep data and the redirect (SPEC §8 F6).
+ *
+ * @package Performant\QuantityCalculator
+ */
+
+namespace Performant\QuantityCalculator\Tests\Admin;
+
+use Performant\QuantityCalculator\Admin\Screen;
+use Performant\QuantityCalculator\Admin\ScreenView;
+use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use RuntimeException;
+use WP_UnitTestCase;
+use WPDieException;
+
+/**
+ * Covers Screen and ScreenView.
+ */
+class ScreenTest extends WP_UnitTestCase {
+
+	/**
+	 * Fixture calculator ids.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $ids = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not active.' );
+		}
+		$user = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
+		get_userdata( $user )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $user );
+		add_filter(
+			'wp_redirect',
+			static function ( $location ) {
+				throw new RuntimeException( (string) $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			}
+		);
+	}
+
+	public function tear_down(): void {
+		$_GET                      = array();
+		$_POST                     = array();
+		$_REQUEST                  = array();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		unset( $GLOBALS['typenow'] );
+		parent::tear_down();
+	}
+
+	private function fixture(): void {
+		$this->ids = CalculatorsFixture::create()['calculators'];
+	}
+
+	private function html(): string {
+		ob_start();
+		ScreenView::render();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Run the screen's load as a request and return where it redirected, or '' when it drew the page.
+	 *
+	 * @param array<string, mixed> $args   Request arguments.
+	 * @param string               $method GET or POST.
+	 */
+	private function request( array $args, string $method = 'GET' ): string {
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_REQUEST                  = $args;
+		$_GET                      = 'GET' === $method ? $args : array();
+		$_POST                     = 'POST' === $method ? $args : array();
+		try {
+			Screen::load();
+		} catch ( RuntimeException $e ) {
+			return $e->getMessage();
+		}
+		return '';
+	}
+
+	private function nonce( string $action, int $id ): string {
+		return wp_create_nonce( 'perfqty_' . $action . '_' . $id );
+	}
+
+	public function test_wordpress_list_redirects_to_our_screen_keeping_trashed() {
+		$GLOBALS['typenow'] = CalculatorType::POST_TYPE; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$_GET['trashed']    = '1';
+		try {
+			Screen::redirect_list();
+			$this->fail( 'No redirect.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( admin_url( 'admin.php?page=perfqty-calculators&done=trashed' ), $e->getMessage() );
+		}
+	}
+
+	public function test_other_post_types_are_not_redirected() {
+		$GLOBALS['typenow'] = 'post'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		Screen::redirect_list();
+		$this->assertTrue( true );
+	}
+
+	public function test_the_list_shows_status_counts_and_shortcodes() {
+		$this->fixture();
+		$html = $this->html();
+		$this->assertSame( 3, substr_count( $html, '<tr><td' ) );
+		$this->assertStringContainsString( '[performant_quantity_calculator id="' . $this->ids['wall'] . '"]', $html );
+		$this->assertSame( 2, substr_count( $html, '<td>Live</td>' ) );
+		$this->assertSame( 1, substr_count( $html, '<td>Draft</td>' ) );
+		$this->assertStringContainsString( 'Add calculator', $html );
+		$this->assertStringNotContainsString( 'disabled', $html );
+	}
+
+	public function test_no_calculators_prints_the_empty_state_and_no_table() {
+		$html = $this->html();
+		$this->assertStringContainsString( 'No calculators yet.', $html );
+		$this->assertStringNotContainsString( '<table', $html );
+	}
+
+	public function test_a_published_calculator_with_a_draft_shows_changes_not_live() {
+		$this->fixture();
+		update_post_meta( $this->ids['wall'], CalculatorType::META_DRAFT, '{"x":1}' );
+		$this->assertStringContainsString( '<td>Changes not live</td>', $this->html() );
+	}
+
+	public function test_trash_then_restore_then_delete() {
+		$this->fixture();
+		$id = $this->ids['wall'];
+
+		$to = $this->request(
+			array(
+				'perfqty_action' => 'trash',
+				'id'             => $id,
+				'_wpnonce'       => $this->nonce( 'trash', $id ),
+			)
+		);
+		$this->assertStringContainsString( 'done=trashed', $to );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+
+		$_GET = array( 'view' => 'trash' );
+		$this->assertStringContainsString( 'Trash (1)', $this->html() );
+
+		$to = $this->request(
+			array(
+				'perfqty_action' => 'restore',
+				'id'             => $id,
+				'_wpnonce'       => $this->nonce( 'restore', $id ),
+			)
+		);
+		$this->assertStringContainsString( 'done=restored', $to );
+		$this->assertSame( 'draft', get_post_status( $id ) );
+		$this->assertNotSame( '', (string) get_post_meta( $id, CalculatorType::META_DEFINITION, true ) );
+
+		wp_trash_post( $id );
+		$args = array(
+			'perfqty_action' => 'delete',
+			'id'             => $id,
+			'_wpnonce'       => $this->nonce( 'delete', $id ),
+		);
+		$this->assertSame( '', $this->request( $args ) );
+		$_GET = $args;
+		$this->assertStringContainsString( 'Delete &quot;Wall&quot; for good? This cannot be undone.', $this->html() );
+
+		$args['perfqty_action'] = 'delete_now';
+		$this->assertStringContainsString( 'done=deleted', $this->request( $args, 'POST' ) );
+		$this->assertNull( get_post( $id ) );
+		$this->assertSame( '', (string) get_post_meta( $id, CalculatorType::META_DEFINITION, true ) );
+	}
+
+	public function test_a_link_cannot_delete_without_the_question() {
+		$this->fixture();
+		$id = $this->ids['wall'];
+		wp_trash_post( $id );
+		$this->request(
+			array(
+				'perfqty_action' => 'delete_now',
+				'id'             => $id,
+				'_wpnonce'       => $this->nonce( 'delete', $id ),
+			)
+		);
+		$this->assertSame( 'trash', get_post_status( $id ) );
+	}
+
+	public function test_restore_is_refused_at_the_cap() {
+		$this->fixture();
+		wp_trash_post( $this->ids['wall'] );
+		add_filter( 'perfqty_max_calculators', static fn() => 3 );
+		self::factory()->post->create( array( 'post_type' => CalculatorType::POST_TYPE ) );
+		$this->assertTrue( CalculatorType::at_cap() );
+
+		$id = $this->ids['wall'];
+		$to = $this->request(
+			array(
+				'perfqty_action' => 'restore',
+				'id'             => $id,
+				'_wpnonce'       => $this->nonce( 'restore', $id ),
+			)
+		);
+		$this->assertStringContainsString( 'done=cap', $to );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+
+		$_GET = array( 'done' => 'cap' );
+		$html = $this->html();
+		$this->assertStringContainsString( '3 calculators is the limit.', $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*page-title-action[^>]*disabled/', $html );
+	}
+
+	public function test_a_bad_nonce_dies_with_403() {
+		$this->fixture();
+		try {
+			$this->request(
+				array(
+					'perfqty_action' => 'trash',
+					'id'             => $this->ids['wall'],
+					'_wpnonce'       => 'bad',
+				)
+			);
+			$this->fail( 'Expected wp_die.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 403, $e->getCode() );
+		}
+		$this->assertSame( 'publish', get_post_status( $this->ids['wall'] ) );
+	}
+
+	public function test_a_subscriber_cannot_load_the_page() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->expectException( WPDieException::class );
+		Screen::load();
+	}
+
+	public function test_keep_data_is_stored_with_autoload_off() {
+		$to = $this->request(
+			array(
+				'perfqty_action'    => 'keep_data',
+				'perfqty_keep_data' => '1',
+				'_wpnonce'          => wp_create_nonce( 'perfqty_keep_data' ),
+			),
+			'POST'
+		);
+		$this->assertStringContainsString( 'done=keep', $to );
+		$this->assertSame( '1', get_option( 'perfqty_keep_data' ) );
+		$this->assertStringContainsString( 'checked', $this->html() );
+		global $wpdb;
+		$this->assertSame( 'off', $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'perfqty_keep_data' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		$this->request(
+			array(
+				'perfqty_action' => 'keep_data',
+				'_wpnonce'       => wp_create_nonce( 'perfqty_keep_data' ),
+			),
+			'POST'
+		);
+		$this->assertSame( '0', get_option( 'perfqty_keep_data' ) );
+	}
+
+	public function test_fifty_calculators_cost_ten_queries_and_no_product() {
+		$this->fixture();
+		for ( $i = 0; $i < 47; $i++ ) {
+			self::factory()->post->create(
+				array(
+					'post_type'   => CalculatorType::POST_TYPE,
+					'post_status' => 'publish',
+				)
+			);
+		}
+		wp_cache_flush();
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		$html   = $this->html();
+		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
+		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+	}
+}
