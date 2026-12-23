@@ -94,12 +94,19 @@ function perfqtySetup( root ) {
 		abort: null,
 		last: null,
 		listed: false,
-		cartAbort: null,
+		added: null,
 	};
 
 	const inputs = () => Array.from( form.querySelectorAll( 'input' ) );
-	const message = ( text, buttonLabel, onClick ) => {
+	// The "Added to your cart" box outlives the list: only the next /cart answer replaces it.
+	const emptyRegion = () => {
 		region.textContent = '';
+		if ( state.added ) {
+			region.appendChild( state.added );
+		}
+	};
+	const message = ( text, buttonLabel, onClick ) => {
+		emptyRegion();
 		region.classList.remove( 'perfqty-stale' );
 		region.removeAttribute( 'aria-busy' );
 		const p = document.createElement( 'p' );
@@ -134,7 +141,9 @@ function perfqtySetup( root ) {
 	};
 	const showErrors = ( errors ) => {
 		message( '' );
-		region.textContent = '';
+		region.querySelectorAll( '.perfqty-status' ).forEach( ( e ) => {
+			e.remove();
+		} );
 		inputs().forEach( ( i ) => {
 			if ( ! errors[ i.name ] ) {
 				return;
@@ -177,6 +186,9 @@ function perfqtySetup( root ) {
 		region.removeAttribute( 'aria-busy' );
 		region.classList.remove( 'perfqty-stale' );
 		drawList( region, answer, listLabels );
+		if ( state.added ) {
+			region.insertBefore( state.added, region.firstChild );
+		}
 		state.listed = true;
 		const rows = Array.isArray( answer.rows ) ? answer.rows : [];
 		const n = answer.addable || 0;
@@ -241,53 +253,54 @@ function perfqtySetup( root ) {
 			link.href = answer.cart_url;
 			box.appendChild( link );
 		}
-		clearAdded();
-		region.insertBefore( box, region.firstChild );
+		setAdded( box );
 		if ( added.length ) {
 			perfqtyCartChanged();
 		}
 	};
-	const clearAdded = () => {
-		region.querySelectorAll( '.perfqty-added' ).forEach( ( e ) => {
-			e.remove();
-		} );
+	const setAdded = ( box ) => {
+		clearAdded();
+		state.added = box;
+		region.insertBefore( box, region.firstChild );
 	};
+	const clearAdded = () => {
+		if ( state.added ) {
+			state.added.remove();
+		}
+		state.added = null;
+	};
+	// Never aborted: the server has already changed the cart, so its answer is always shown.
 	const addToCart = () => {
 		if ( ! state.last || add.disabled ) {
 			return;
 		}
 		const body = state.last;
-		const abort = new AbortController();
-		state.cartAbort = abort;
+		// The /calculate this press came from. Only a failure is dropped when a newer one has started.
+		const calc = state.abort;
 		add.disabled = true;
 		fetch( root.dataset.perfqtyRest + 'cart', {
 			method: 'POST',
 			credentials: 'same-origin',
 			headers: perfqtyHeaders( root ),
 			body: JSON.stringify( body ),
-			signal: abort.signal,
 		} )
 			.then( ( res ) =>
 				res
 					.json()
 					.catch( () => ( {} ) )
 					.then( ( data ) => {
-						if ( state.cartAbort !== abort ) {
-							return;
-						}
 						if ( res.ok ) {
 							showAdded( data );
 						} else if (
 							res.status === 409 &&
 							data.code === 'perfqty_nothing_to_add'
 						) {
-							clearAdded();
 							const box = perfqtyEl( 'div', '', 'perfqty-added' );
 							box.appendChild(
 								perfqtyEl( 'p', labels.nothingToAdd )
 							);
-							region.insertBefore( box, region.firstChild );
-						} else {
+							setAdded( box );
+						} else if ( state.abort === calc ) {
 							failure( res, data );
 							return;
 						}
@@ -295,10 +308,12 @@ function perfqtySetup( root ) {
 					} )
 			)
 			.catch( () => {
-				if ( state.cartAbort === abort ) {
+				if ( state.abort === calc ) {
 					message( labels.unreachable, labels.retry, () =>
 						send( state.last )
 					);
+				} else {
+					add.disabled = ! state.listed || isStale();
 				}
 			} );
 	};
@@ -314,7 +329,6 @@ function perfqtySetup( root ) {
 		clearErrors();
 		message( labels.working );
 		region.setAttribute( 'aria-busy', 'true' );
-		state.cartAbort = null;
 		fetch( root.dataset.perfqtyRest + 'calculate', {
 			method: 'POST',
 			credentials: 'same-origin',
