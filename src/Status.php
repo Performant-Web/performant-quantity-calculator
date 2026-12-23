@@ -300,9 +300,11 @@ final class Status {
 
 	/**
 	 * The diagnostics text (see Diagnostics).
+	 *
+	 * @param int[]|null $known Ids of every calculator already loaded with its meta, or null.
 	 */
-	public static function diagnostics(): string {
-		return Diagnostics::text();
+	public static function diagnostics( ?array $known = null ): string {
+		return Diagnostics::text( $known );
 	}
 
 	/**

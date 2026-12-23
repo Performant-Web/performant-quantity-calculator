@@ -285,8 +285,9 @@ class ScreenTest extends WP_UnitTestCase {
 		$wpdb->queries = array();
 		$html          = $this->html();
 		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
-		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b|option_name = \'stylesheet_root\'|theme_roots|autoload IN/', $sql ) );
-		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
+		$this->assertStringContainsString( 'id="perfqty-diagnostics"', $html );
+		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b/', $sql ) );
+		$this->assertLessThanOrEqual( 10, count( $ours ), implode( "\n", $ours ) );
 	}
 
 	private function check_args( string $nonce = '' ): array {
