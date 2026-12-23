@@ -1,0 +1,49 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+
+const SLUG = 'performant-quantity-calculator-for-woocommerce';
+const SCREEN = '/wp-admin/admin.php?page=perfqty-calculators';
+
+test.describe( 'The screen, without JavaScript', () => {
+	test.use( { javaScriptEnabled: false } );
+
+	test.beforeAll( async () => {
+		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ], { stdio: 'inherit' } );
+	} );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: `/wp/v2/plugins/${ SLUG }/${ SLUG }`, data: { status: 'active' } } );
+	} );
+
+	test( 'lists, trashes, restores, deletes and keeps data', async ( { page } ) => {
+		await page.goto( SCREEN );
+		const wall = page.locator( 'tr', { hasText: 'Wall' } ).first();
+		await expect( wall.locator( 'td' ).nth( 1 ) ).toHaveText( 'Live' );
+		await expect( page.locator( 'tr', { hasText: 'States' } ).locator( 'td' ).nth( 1 ) ).toHaveText( 'Live' );
+		await expect( page.locator( 'tr', { hasText: 'Draft calculator' } ).locator( 'td' ).nth( 1 ) ).toHaveText( 'Draft' );
+		await expect( wall.locator( 'code' ) ).toContainText( '[performant_quantity_calculator id="' );
+
+		await wall.getByRole( 'link', { name: 'Trash', exact: true } ).click();
+		await expect( page.getByText( 'Calculator moved to the trash.' ) ).toBeVisible();
+		await page.getByRole( 'link', { name: /^Trash \(1\)/ } ).click();
+
+		await page.locator( 'tr', { hasText: 'Wall' } ).getByRole( 'link', { name: 'Restore' } ).click();
+		await expect( page.getByText( 'Calculator restored as a draft.' ) ).toBeVisible();
+		await expect( page.locator( 'tr', { hasText: 'Wall' } ).locator( 'td' ).nth( 1 ) ).toHaveText( 'Draft' );
+		await expect( page.locator( 'tr', { hasText: 'Wall' } ).locator( 'td' ).nth( 2 ) ).not.toHaveText( '0' );
+
+		await page.locator( 'tr', { hasText: 'Wall' } ).getByRole( 'link', { name: 'Trash', exact: true } ).click();
+		await page.getByRole( 'link', { name: /^Trash \(1\)/ } ).click();
+		await page.getByRole( 'link', { name: 'Delete permanently' } ).click();
+		await expect( page.getByText( 'Delete "Wall" for good? This cannot be undone.' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Delete', exact: true } ).click();
+		await expect( page.getByText( 'Calculator deleted.' ) ).toBeVisible();
+
+		await page.getByLabel( 'Keep data when the plugin is deleted' ).check();
+		await page.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( page.getByText( 'Saved.' ) ).toBeVisible();
+		expect( execFileSync( 'wp', [ 'option', 'get', 'perfqty_keep_data' ] ).toString().trim() ).toBe( '1' );
+		execFileSync( 'wp', [ 'option', 'delete', 'perfqty_keep_data' ] );
+	} );
+} );

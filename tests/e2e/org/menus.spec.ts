@@ -8,7 +8,7 @@ const PLUGIN = 'performant-quantity-calculator-for-woocommerce/performant-quanti
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'admin.php?page=wc-admin → admin.php?page=perfqty-calculators', label: 'Quantity Calculators' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
