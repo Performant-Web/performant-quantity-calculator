@@ -1,0 +1,139 @@
+<?php
+/**
+ * Front\Embed: the block, the shortcode, the markup and the assets (SPEC §8 F3).
+ *
+ * @package Performant\QuantityCalculator
+ */
+
+namespace Performant\QuantityCalculator\Tests;
+
+use Performant\QuantityCalculator\Front\Embed;
+use Performant\QuantityCalculator\Plugin;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use WP_UnitTestCase;
+
+/**
+ * Covers Embed.
+ */
+class EmbedTest extends WP_UnitTestCase {
+
+	/**
+	 * Fixture ids.
+	 *
+	 * @var array<string, array<string, int>>
+	 */
+	private array $ids = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not active.' );
+		}
+		$this->ids = CalculatorsFixture::create();
+		wp_dequeue_script( 'perfqty-calculator' );
+		wp_dequeue_style( 'perfqty-calculator' );
+	}
+
+	public function tear_down(): void {
+		remove_all_filters( 'perfqty_labels' );
+		parent::tear_down();
+	}
+
+	public function test_wall_form_logged_out() {
+		wp_set_current_user( 0 );
+		$html = Embed::render( $this->ids['calculators']['wall'] );
+		$this->assertSame( 4, substr_count( $html, 'type="number"' ) );
+		$this->assertSame( 4, substr_count( $html, '<label for=' ) );
+		$this->assertSame( 4, substr_count( $html, 'inputmode="decimal"' ) );
+		foreach ( array( '<form class="perfqty-form" novalidate>', 'data-perfqty-calculator=', 'data-perfqty-version=', 'data-perfqty-rest=', 'data-min=', 'data-max=', 'data-whole="1"', 'aria-live="polite"', 'perfqty-add" disabled', '<noscript>This calculator needs JavaScript.</noscript>' ) as $part ) {
+			$this->assertStringContainsString( $part, $html );
+		}
+		$this->assertStringNotContainsString( 'nonce', $html );
+		$this->assertStringNotContainsString( 'product', $html );
+		$this->assertStringNotContainsString( 'formula', $html );
+		$this->assertStringNotContainsString( '5.33', $html );
+		$this->assertStringNotContainsString( '4.50', $html );
+	}
+
+	public function test_nonce_when_logged_in() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertStringContainsString( 'data-perfqty-nonce=', Embed::render( $this->ids['calculators']['wall'] ) );
+	}
+
+	public function test_not_live_shows_a_note_to_managers_only() {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		get_userdata( $admin )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $admin );
+		$draft = Embed::render( $this->ids['calculators']['draft'] );
+		$this->assertStringContainsString( 'This calculator is not published.', $draft );
+		$this->assertStringContainsString( 'Edit calculator', $draft );
+		$page = Embed::render( $this->ids['pages']['plain'] );
+		$this->assertStringContainsString( 'This calculator is not published.', $page );
+		$this->assertStringNotContainsString( 'Edit calculator', $page );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( '', Embed::render( $this->ids['calculators']['draft'] ) );
+		$this->assertSame( '', Embed::render( $this->ids['pages']['plain'] ) );
+	}
+
+	public function test_shortcode_and_block_are_registered_and_render() {
+		$this->assertTrue( shortcode_exists( 'performant_quantity_calculator' ) );
+		$this->assertTrue( \WP_Block_Type_Registry::get_instance()->is_registered( 'performant/quantity-calculator' ) );
+		$id = $this->ids['calculators']['wall'];
+		$this->assertStringContainsString( 'data-perfqty-calculator="' . $id . '"', do_shortcode( '[performant_quantity_calculator id="' . $id . '"]' ) );
+		$this->assertStringContainsString( 'data-perfqty-calculator="' . $id . '"', do_blocks( '<!-- wp:performant/quantity-calculator {"id":' . $id . '} /-->' ) );
+	}
+
+	public function test_assets_only_after_a_render() {
+		$this->assertFalse( wp_script_is( 'perfqty-calculator', 'enqueued' ) );
+		$this->assertFalse( wp_style_is( 'perfqty-calculator', 'enqueued' ) );
+		Embed::render( $this->ids['calculators']['wall'] );
+		$this->assertTrue( wp_script_is( 'perfqty-calculator', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'perfqty-calculator', 'enqueued' ) );
+	}
+
+	public function test_field_ids_are_unique_per_render() {
+		$id = $this->ids['calculators']['wall'];
+		$a  = Embed::render( $id );
+		$b  = Embed::render( $id );
+		preg_match_all( '/ id="(perfqty-[^"]+)"/', $a . $b, $m );
+		$this->assertSame( count( $m[1] ), count( array_unique( $m[1] ) ) );
+	}
+
+	public function test_labels_filter() {
+		add_filter( 'perfqty_labels', static fn( $l ) => array_merge( $l, array( 'calculate' => 'Work it out' ) ) );
+		$this->assertStringContainsString( '>Work it out</button>', Embed::render( $this->ids['calculators']['wall'] ) );
+		$this->assertStringContainsString( 'Work it out', implode( '', (array) wp_scripts()->get_data( 'perfqty-calculator', 'before' ) ) );
+	}
+
+	public function test_without_woocommerce_prints_nothing_but_stays_registered() {
+		$flag = new \ReflectionProperty( Plugin::class, 'woocommerce_ready' );
+		$flag->setAccessible( true );
+		$flag->setValue( null, false );
+		try {
+			$this->assertSame( '', Embed::render( $this->ids['calculators']['wall'] ) );
+			$this->assertTrue( shortcode_exists( 'performant_quantity_calculator' ) );
+		} finally {
+			$flag->setValue( null, true );
+		}
+	}
+
+	public function test_query_budget_and_no_product_load() {
+		global $wpdb;
+		$id = $this->ids['calculators']['wall'];
+		clean_post_cache( $id );
+		$before = $wpdb->num_queries;
+		Embed::render( $id );
+		$this->assertLessThanOrEqual( 3, $wpdb->num_queries - $before, implode( "\n", array_slice( array_column( (array) $wpdb->queries, 0 ), $before ) ) );
+		$loaded = false;
+		add_filter(
+			'woocommerce_product_object_query_args',
+			static function ( $a ) use ( &$loaded ) {
+				$loaded = true;
+				return $a;
+			}
+		);
+		Embed::render( $id );
+		$this->assertFalse( $loaded );
+	}
+}
