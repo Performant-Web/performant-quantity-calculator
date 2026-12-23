@@ -1,0 +1,241 @@
+<?php
+/**
+ * The Calculator meta box's form, printed by the server (SPEC §8 F1, §9).
+ *
+ * @package Performant\QuantityCalculator
+ */
+
+namespace Performant\QuantityCalculator\Admin;
+
+use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Definition;
+use WP_Post;
+
+/**
+ * Prints every field, so the classic edit screen works without JavaScript; the editor script (a later
+ * issue) adds the buttons and the test panel. Saving is Editor's job.
+ */
+final class EditorForm {
+
+	/** The values of a blank row, which is dropped when left untouched. */
+	public const BLANK_INPUT = array(
+		'key'     => '',
+		'label'   => '',
+		'unit'    => '',
+		'min'     => '0',
+		'max'     => '100000',
+		'whole'   => '0',
+		'default' => '',
+		'help'    => '',
+	);
+	public const BLANK_LINE  = array(
+		'product_id' => '',
+		'label'      => '',
+		'formula'    => '',
+		'waste'      => '1',
+		'multiple'   => '1',
+		'explain'    => '',
+	);
+
+	/**
+	 * Whether this is the add screen of a calculator that cannot be added (the cap never refuses a save).
+	 *
+	 * @param WP_Post $post The calculator.
+	 */
+	public static function on_add_screen( $post ): bool {
+		return 'auto-draft' === $post->post_status && CalculatorType::at_cap();
+	}
+
+	/**
+	 * Print the meta box.
+	 *
+	 * @param WP_Post $post The calculator.
+	 */
+	public static function render( $post ): void {
+		if ( self::on_add_screen( $post ) ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( CalculatorType::cap_message() ) . '</p></div>';
+			return;
+		}
+		$id    = (int) $post->ID;
+		$draft = json_decode( (string) get_post_meta( $id, CalculatorType::META_DRAFT, true ), true );
+		$errs  = array();
+		if ( is_array( $draft ) ) {
+			$errs = (array) ( Definition::check( $draft )['errors'] ?? array() );
+			$data = $draft;
+			self::print_draft_notice( $id, $errs );
+		} else {
+			$data = (array) Definition::load( $id );
+		}
+		wp_nonce_field( 'perfqty_editor_' . $id, Editor::NONCE );
+		if ( CalculatorType::is_live( $id ) ) {
+			printf( '<p><label for="perfqty-shortcode">%s</label> <input type="text" id="perfqty-shortcode" class="code" readonly value="%s" size="40"></p>', esc_html__( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ), esc_attr( '[performant_quantity_calculator id="' . $id . '"]' ) );
+		}
+		self::table( 'inputs', __( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_INPUT, self::input_labels(), (array) ( $data['inputs'] ?? array() ), $errs );
+		self::table( 'lines', __( 'Items', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_LINE, self::line_labels(), (array) ( $data['lines'] ?? array() ), $errs );
+		echo '<p>';
+		self::field( 'waste', __( 'Waste allowance (%)', 'performant-quantity-calculator-for-woocommerce' ), $data['waste'] ?? 10, $errs, 'number' );
+		echo '</p><p>';
+		self::field( 'note', __( 'Note', 'performant-quantity-calculator-for-woocommerce' ), $data['note'] ?? '', $errs, 'textarea' );
+		echo '</p><div data-perfqty-test-panel></div>';
+	}
+
+	/**
+	 * The notice over a draft, with every error and the Discard link.
+	 *
+	 * @param int                  $id   Calculator id.
+	 * @param array<string,string> $errs Errors, by path.
+	 */
+	private static function print_draft_notice( int $id, array $errs ): void {
+		$url = wp_nonce_url( admin_url( 'admin-post.php?action=' . Editor::ACTION . '&post=' . $id ), 'perfqty_discard_' . $id );
+		echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'These changes are not live yet. Fix the errors and save.', 'performant-quantity-calculator-for-woocommerce' ) . '</p><ul>';
+		foreach ( $errs as $message ) {
+			echo '<li>' . esc_html( $message ) . '</li>';
+		}
+		echo '</ul><p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Discard changes', 'performant-quantity-calculator-for-woocommerce' ) . '</a></p></div>';
+	}
+
+	/**
+	 * A table of rows, ending with one blank row.
+	 *
+	 * @param string               $group  `inputs` or `lines`.
+	 * @param string               $title  Heading.
+	 * @param array<string,string> $blank  Blank row.
+	 * @param array<string,string> $labels Column labels, by field.
+	 * @param array<int, mixed>    $rows   Rows to show.
+	 * @param array<string,string> $errs   Errors, by path.
+	 */
+	private static function table( string $group, string $title, array $blank, array $labels, array $rows, array $errs ): void {
+		echo '<h3>' . esc_html( $title ) . '</h3>';
+		if ( isset( $errs[ $group ] ) ) {
+			self::error( $group, $errs[ $group ] );
+		}
+		echo '<table class="widefat striped" data-perfqty-rows="' . esc_attr( $group ) . '"><thead><tr>';
+		foreach ( $labels as $label ) {
+			echo '<th scope="col">' . esc_html( $label ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		$rows   = array_values( $rows );
+		$rows[] = $blank;
+		foreach ( $rows as $i => $row ) {
+			echo '<tr>';
+			foreach ( $labels as $field => $label ) {
+				$path = "$group.$i.$field";
+				echo '<td>';
+				self::field( "$group.$i.$field", $label, is_array( $row ) ? ( $row[ $field ] ?? '' ) : '', $errs, self::type( $field ) );
+				echo '</td>';
+			}
+			echo '</tr>';
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * Print one field with its label, its error and its WooCommerce product search when it is the product.
+	 *
+	 * @param string               $path  Dotted path, such as `lines.0.formula`.
+	 * @param string               $label Label.
+	 * @param mixed                $value Value.
+	 * @param array<string,string> $errs  Errors, by path.
+	 * @param string               $type  text, number, textarea, checkbox or product.
+	 */
+	private static function field( string $path, string $label, $value, array $errs, string $type ): void {
+		$id    = 'perfqty-f-' . str_replace( '.', '-', $path );
+		$name  = Editor::FIELD . '[' . str_replace( '.', '][', $path ) . ']';
+		$error = $errs[ $path ] ?? null;
+		$attrs = sprintf( 'id="%s" name="%s"', esc_attr( $id ), esc_attr( $name ) );
+		if ( null !== $error ) {
+			$attrs .= sprintf( ' aria-invalid="true" aria-describedby="perfqty-err-%s"', esc_attr( str_replace( '.', '-', $path ) ) );
+		}
+		printf( '<label for="%s"%s>%s</label> ', esc_attr( $id ), 'checkbox' === $type || 'product' === $type || str_contains( $path, '.' ) ? ' class="screen-reader-text"' : '', esc_html( $label ) );
+		if ( 'textarea' === $type ) {
+			printf( '<textarea %s rows="2" cols="60">%s</textarea>', $attrs, esc_textarea( self::text( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		} elseif ( 'checkbox' === $type ) {
+			$on = is_bool( $value ) ? $value : filter_var( $value, FILTER_VALIDATE_BOOLEAN );
+			printf( '<input type="hidden" name="%s" value="0"><input type="checkbox" %s value="1"%s>', esc_attr( $name ), $attrs, checked( $on, true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		} elseif ( 'product' === $type ) {
+			self::product_select( $attrs, (int) $value );
+		} else {
+			printf( '<input type="%s" %s value="%s"%s>', 'number' === $type ? 'text' : 'text', $attrs, esc_attr( self::text( $value ) ), 'number' === $type ? ' inputmode="decimal"' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		if ( null !== $error ) {
+			self::error( str_replace( '.', '-', $path ), $error );
+		}
+	}
+
+	/**
+	 * WooCommerce's own product search, with the saved product as the selected option.
+	 *
+	 * @param string $attrs Escaped id and name attributes.
+	 * @param int    $id    Saved product id, or 0.
+	 */
+	private static function product_select( string $attrs, int $id ): void {
+		$product = $id > 0 ? wc_get_product( $id ) : false;
+		$option  = $product ? sprintf( '<option value="%d" selected>%s</option>', $id, esc_html( wp_strip_all_tags( method_exists( $product, 'get_formatted_name' ) ? $product->get_formatted_name() : $product->get_name() ) ) ) : '';
+		printf( '<select class="wc-product-search" %s data-placeholder="%s" data-action="woocommerce_json_search_products_and_variations" data-allow_clear="true">%s</select>', $attrs, esc_attr__( 'Search for a product', 'performant-quantity-calculator-for-woocommerce' ), $option ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Print an error under its field.
+	 *
+	 * @param string $slug  Error id suffix.
+	 * @param string $error Message.
+	 */
+	private static function error( string $slug, string $error ): void {
+		printf( '<p class="description" style="color:#b32d2e" id="perfqty-err-%s">%s</p>', esc_attr( $slug ), esc_html( $error ) );
+	}
+
+	/**
+	 * A stored or typed value as text.
+	 *
+	 * @param mixed $value Value.
+	 */
+	private static function text( $value ): string {
+		return is_scalar( $value ) ? (string) $value : '';
+	}
+
+	/**
+	 * The kind of control for a field.
+	 *
+	 * @param string $field Field name.
+	 */
+	private static function type( string $field ): string {
+		if ( in_array( $field, array( 'whole', 'waste' ), true ) ) {
+			return 'checkbox';
+		}
+		return 'product_id' === $field ? 'product' : 'text';
+	}
+
+	/**
+	 * Column labels of the inputs table.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function input_labels(): array {
+		return array(
+			'key'     => __( 'Key', 'performant-quantity-calculator-for-woocommerce' ),
+			'label'   => __( 'Label', 'performant-quantity-calculator-for-woocommerce' ),
+			'unit'    => __( 'Unit', 'performant-quantity-calculator-for-woocommerce' ),
+			'min'     => __( 'Smallest', 'performant-quantity-calculator-for-woocommerce' ),
+			'max'     => __( 'Largest', 'performant-quantity-calculator-for-woocommerce' ),
+			'whole'   => __( 'Whole numbers only', 'performant-quantity-calculator-for-woocommerce' ),
+			'default' => __( 'Default', 'performant-quantity-calculator-for-woocommerce' ),
+			'help'    => __( 'Help', 'performant-quantity-calculator-for-woocommerce' ),
+		);
+	}
+
+	/**
+	 * Column labels of the items table.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function line_labels(): array {
+		return array(
+			'product_id' => __( 'Product', 'performant-quantity-calculator-for-woocommerce' ),
+			'label'      => __( 'Label', 'performant-quantity-calculator-for-woocommerce' ),
+			'formula'    => __( 'Formula', 'performant-quantity-calculator-for-woocommerce' ),
+			'waste'      => __( 'Add waste', 'performant-quantity-calculator-for-woocommerce' ),
+			'multiple'   => __( 'Sold in multiples of', 'performant-quantity-calculator-for-woocommerce' ),
+			'explain'    => __( 'Explanation', 'performant-quantity-calculator-for-woocommerce' ),
+		);
+	}
+}
