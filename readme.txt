@@ -3,6 +3,8 @@ Tags: quantity calculator, materials calculator, building materials, measurement
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 8.0
+WC requires at least: 11.2
+WC tested up to: 11.4
 Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -11,13 +13,50 @@ Shoppers enter their measurements and get a materials list with the working show
 
 == Description ==
 
-Performant Quantity Calculator for WooCommerce is in development and not yet released.
+Performant Quantity Calculator for WooCommerce is a building materials calculator for WooCommerce. The store owner writes the estimating rules once for each calculator, as a formula for each product, and each formula is checked when it is saved. The shopper types a few measurements and gets a materials list: every item, how many of each, the working behind each quantity and what it costs. One click adds the whole list to the cart.
+
+Who it is for:
+
+* Store owners and manufacturers selling building products, who turn the estimating rules they already use into a calculator on their own shop, with no code. The quantities match their own spreadsheet, and the prices are the shop's prices.
+* Shoppers, homeowners and contractors, who want to know what to buy for a project and how much of each.
+* Agencies and developers, who add it to a client's store without slowing the site or breaking the cart.
+
+What it does in version 0.1:
+
+* Up to 50 calculators, each with up to 12 inputs, up to 20 lines, a waste allowance and a note.
+* The owner's own formulas, checked when saved, with a test panel.
+* Lines that point at simple products and at single variations of variable products.
+* A materials list with the quantity, the working, WooCommerce's price, the line total, an estimated total and the stock state.
+* Add every row to the cart in one click, with the classic and block cart, checkout and mini-cart.
+* A block and a shortcode. It works on pages served from a page cache.
+
+All of it is free: no account, no card, no key.
 
 == Frequently Asked Questions ==
 
 = How do I show a calculator on a product page? =
 
 Put the shortcode in the product's description, for example `[performant_quantity_calculator id="123"]`. The Calculators screen shows each calculator's shortcode. In the block editor you can also add the "Quantity calculator" block.
+
+= How do I write a formula? =
+
+Use the calculator's input keys, numbers, the operators `+`, `-`, `*` and `/`, brackets, and the names `ceil`, `floor`, `round`, `abs`, `sqrt`, `min`, `max` and `pi`. Names are lower case, and there is no power operator, so write `x * x`. A formula that cannot be read is refused when you save it, and the test panel shows what the formula works out for sample values.
+
+= Why is a quantity higher than my formula? =
+
+A quantity is rounded up to a whole unit, so 4.2 becomes 5. A line's waste allowance adds to the amount before that rounding, and a line marked "sold in multiples of" is rounded up to the next multiple. The working under each row shows every step.
+
+= Does it change my prices? =
+
+No. Every price and line total is WooCommerce's own price for that product or variation, shown the way your shop shows prices. The calculator never changes a price.
+
+= Which products can a line use? =
+
+A line points at a simple product or at one variation of a variable product, and its quantity is a whole number. Grouped, external, subscription and bundle products cannot be used as lines.
+
+= Does it work with the cart and checkout blocks and with page caches? =
+
+Yes. Adding the list works with the classic cart and the block cart, checkout and mini-cart. The calculator works on pages served from a page cache.
 
 = Can I use it from the command line? =
 
@@ -26,6 +65,28 @@ Yes. `wp performant-quantity list` lists your calculators. `wp performant-quanti
 = What happens to a page with a calculator when the plugin is deactivated? =
 
 The shortcode's text shows on the page until you remove it or turn the plugin on again.
+
+= This calculator can't work out a list for these numbers. Change them, or contact the store. =
+
+The numbers give a result that cannot be worked out, such as a division by zero, a square root of a negative number, or a quantity over 1,000,000. Change the numbers. If they look right, contact the store: the store owner can see the reason in the calculator's test panel.
+
+= This calculator has been updated. Check your measurements, then press Calculate. =
+
+The store owner changed the calculator after the page was loaded, so the numbers you typed were checked against the old version. Look at your measurements again, then press Calculate to see the new list.
+
+== External services ==
+
+This plugin makes no request to another site, neither from your server nor from your visitors' browsers, and it loads nothing from a third party. It sends nothing to us.
+
+== Privacy ==
+
+Cookies: the plugin sets none of its own. Adding items makes WooCommerce set its own cart and session cookies, as any add to cart does.
+
+Personal data: the plugin keeps none. What a shopper types is used for the calculation and then thrown away, except the latest failed calculation for each calculator, which is kept as the numbers typed and the time, with nothing that identifies who typed them.
+
+== Uninstall ==
+
+Uninstalling deletes the calculators, the plugin's options, its event log and its scheduled jobs, on every site of a network. To keep the calculators and the event log for a later reinstall, tick "Keep data when the plugin is deleted" on the Calculators screen before you uninstall. Products, carts and orders are never touched.
 
 == Changelog ==
 
