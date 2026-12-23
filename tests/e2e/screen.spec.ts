@@ -46,4 +46,16 @@ test.describe( 'The screen, without JavaScript', () => {
 		expect( execFileSync( 'wp', [ 'option', 'get', 'perfqty_keep_data' ] ).toString().trim() ).toBe( '1' );
 		execFileSync( 'wp', [ 'option', 'delete', 'perfqty_keep_data' ] );
 	} );
+
+	test( 'Check now queues a run and the screen shows it done after the job ran', async ( { page } ) => {
+		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ] );
+		await page.goto( SCREEN );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByText( 'Product check started.' ) ).toBeVisible();
+		execFileSync( 'wp', [ 'cron', 'event', 'run', 'perfqty_job_check' ] );
+		await page.goto( SCREEN );
+		await expect( page.getByText( /Checking products:/ ) ).toHaveCount( 0 );
+		await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeEnabled();
+		await expect( page.locator( '[data-perfqty-notice]' ).first() ).toHaveClass( /notice-success/ );
+	} );
 } );

@@ -8,6 +8,8 @@
 namespace Performant\QuantityCalculator\Admin;
 
 use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Core\Jobs as Runner;
+use Performant\QuantityCalculator\Jobs;
 use Performant\QuantityCalculator\Lifecycle;
 use WP_Post;
 
@@ -68,6 +70,9 @@ final class Screen {
 		if ( ! current_user_can( CalculatorType::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-quantity-calculator-for-woocommerce' ), '', array( 'response' => 403 ) );
 		}
+		if ( 0 === Runner::next_run( Jobs::JOB ) ) {
+			Jobs::sync(); // A site activated with the network may have live calculators and no daily check (§11).
+		}
 		// phpcs:disable WordPress.Security.NonceVerification -- Each branch verifies its own nonce in guard().
 		$action = isset( $_REQUEST['perfqty_action'] ) ? sanitize_key( wp_unslash( $_REQUEST['perfqty_action'] ) ) : '';
 		$id     = isset( $_REQUEST['id'] ) ? absint( $_REQUEST['id'] ) : 0;
@@ -75,7 +80,9 @@ final class Screen {
 		$post = $id > 0 ? get_post( $id ) : null;
 		$post = $post instanceof WP_Post && CalculatorType::POST_TYPE === $post->post_type ? $post : null;
 
-		if ( 'keep_data' === $action ) {
+		if ( 'check_now' === $action && isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+			self::check_now();
+		} elseif ( 'keep_data' === $action ) {
 			self::keep_data();
 		} elseif ( null !== $post && 'trash' === $action ) {
 			self::trash( $post );
@@ -143,6 +150,14 @@ final class Screen {
 			self::done( 'deleted', 'trash' );
 		}
 		self::done( '' );
+	}
+
+	/**
+	 * Queue a product check, unless one is already in progress.
+	 */
+	private static function check_now(): void {
+		self::guard( '', 0, 'perfqty_check_now' );
+		self::done( Jobs::check_now() ? 'check_started' : 'check_running' );
 	}
 
 	/**

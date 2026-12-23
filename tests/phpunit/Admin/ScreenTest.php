@@ -10,6 +10,7 @@ namespace Performant\QuantityCalculator\Tests\Admin;
 use Performant\QuantityCalculator\Admin\Screen;
 use Performant\QuantityCalculator\Admin\ScreenView;
 use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Core\Jobs as Runner;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
 use RuntimeException;
 use WP_UnitTestCase;
@@ -271,5 +272,74 @@ class ScreenTest extends WP_UnitTestCase {
 		$html   = $this->html();
 		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
 		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+	}
+
+	private function check_args( string $nonce = '' ): array {
+		return array(
+			'perfqty_action' => 'check_now',
+			'_wpnonce'       => '' === $nonce ? wp_create_nonce( 'perfqty_check_now' ) : $nonce,
+		);
+	}
+
+	public function test_check_now_queues_one_run_and_a_second_press_queues_nothing() {
+		$this->fixture();
+		Runner::cancel_all( 'check' );
+		$first = $this->request( $this->check_args(), 'POST' );
+		$this->assertStringContainsString( 'done=check_started', $first );
+		$this->assertTrue( Runner::status( 'check' )['waiting'] );
+		$second = $this->request( $this->check_args(), 'POST' );
+		$this->assertStringContainsString( 'done=check_running', $second );
+		$this->assertTrue( Runner::status( 'check' )['waiting'] );
+		Runner::cancel_all( 'check' );
+	}
+
+	public function test_check_now_refuses_a_bad_nonce_and_a_subscriber() {
+		Runner::cancel_all( 'check' );
+		try {
+			$this->request( $this->check_args( 'bad' ), 'POST' );
+			$this->fail( 'Expected wp_die.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 403, $e->getCode() );
+		}
+		$this->assertFalse( Runner::status( 'check' )['waiting'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->expectException( WPDieException::class );
+		$this->request( $this->check_args(), 'POST' );
+	}
+
+	public function test_a_get_of_check_now_changes_nothing() {
+		Runner::cancel_all( 'check' );
+		$this->assertSame( '', $this->request( $this->check_args() ) );
+		$this->assertFalse( Runner::status( 'check' )['waiting'] );
+	}
+
+	public function test_the_button_is_enabled_and_there_is_no_line_without_a_run() {
+		$this->fixture();
+		Runner::cancel_all( 'check' );
+		$html = $this->html();
+		$this->assertStringNotContainsString( 'Checking products', $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*>Check now/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<button[^>]*disabled[^>]*>Check now/', $html );
+	}
+
+	public function test_a_waiting_run_disables_the_button_and_prints_the_line() {
+		$this->fixture();
+		Runner::cancel_all( 'check' );
+		Runner::start( 'check' );
+		$html = $this->html();
+		$live = count( CalculatorType::live_ids() );
+		$this->assertStringContainsString( "Checking products: 0 of {$live} calculators done. Reload this page to see the result.", $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*disabled[^>]*>Check now/', $html );
+		Runner::cancel_all( 'check' );
+	}
+
+	public function test_loading_the_screen_schedules_the_daily_check_only_with_a_live_calculator() {
+		Runner::unschedule_daily( 'check' );
+		$this->request( array() );
+		$this->assertSame( 0, Runner::next_run( 'check' ) );
+		$this->fixture();
+		Runner::unschedule_daily( 'check' );
+		$this->request( array() );
+		$this->assertGreaterThan( 0, Runner::next_run( 'check' ) );
 	}
 }
