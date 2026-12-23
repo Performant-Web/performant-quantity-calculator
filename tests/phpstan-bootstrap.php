@@ -74,6 +74,9 @@ function wc_get_notices( string $notice_type = '' ): array {
 function wc_set_notices( array $notices ): void {
 	unset( $notices );
 }
+function wc_get_cart_url(): string {
+	return '';
+}
 function wc_get_product( int $id ): WC_Product|false {
 	return $id > 0 ? new WC_Product() : false;
 }
