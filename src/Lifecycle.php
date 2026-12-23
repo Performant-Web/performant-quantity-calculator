@@ -34,14 +34,23 @@ final class Lifecycle {
 	 * @param bool $network_wide Whether the plugin is being network-activated.
 	 */
 	public static function activate( $network_wide = false ): void {
-		unset( $network_wide );
 		self::install();
+		if ( ! $network_wide ) {
+			Jobs::sync();
+		}
 	}
 
 	/**
-	 * Deactivation keeps everything (§14). The jobs component (milestone 5) unschedules its check here.
+	 * Deactivation unschedules the check and keeps everything else (§14). Network-wide: every site.
+	 *
+	 * @param bool $network_wide Whether the plugin is being network-deactivated.
 	 */
-	public static function deactivate(): void {
+	public static function deactivate( $network_wide = false ): void {
+		if ( ! $network_wide || ! is_multisite() ) {
+			Jobs::stop_all();
+			return;
+		}
+		self::each_site( array( Jobs::class, 'stop_all' ) );
 	}
 
 	/**
@@ -70,6 +79,15 @@ final class Lifecycle {
 			self::uninstall_site();
 			return;
 		}
+		self::each_site( array( self::class, 'uninstall_site' ) );
+	}
+
+	/**
+	 * Call a function on every site, 100 sites at a time.
+	 *
+	 * @param callable $callback Called with the site switched to.
+	 */
+	private static function each_site( callable $callback ): void {
 		$offset = 0;
 		$more   = true;
 		while ( $more ) {
@@ -82,7 +100,7 @@ final class Lifecycle {
 			);
 			foreach ( $sites as $site ) {
 				switch_to_blog( (int) $site );
-				self::uninstall_site();
+				call_user_func( $callback );
 				restore_current_blog();
 			}
 			$offset += self::BATCH;
@@ -97,7 +115,9 @@ final class Lifecycle {
 		if ( ! get_option( self::OPTION_KEEP ) ) {
 			self::delete_calculators();
 			delete_option( self::OPTION_VERSION );
+			delete_option( Core\Events::OPTION );
 		}
+		Jobs::stop_all();
 		delete_option( self::OPTION_STATE );
 		delete_option( self::OPTION_KEEP );
 	}
