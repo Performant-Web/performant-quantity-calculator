@@ -42,6 +42,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/cart',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'cart' ),
+				'permission_callback' => static fn(): bool => function_exists( 'WC' ) && Plugin::woocommerce_ready(),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/calculators',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -120,6 +129,57 @@ final class Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function calculate( WP_REST_Request $request ) {
+		$run = self::run( $request );
+		if ( $run instanceof WP_Error ) {
+			return $run;
+		}
+		if ( self::has_session() ) {
+			self::load_cart();
+		}
+		return self::answer( $run['rows'], $run['version'], self::note( $run['definition'], $run['id'] ) );
+	}
+
+	/**
+	 * POST /cart: the same list, added to the cart (F5). The product and quantity are never read from the body.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function cart( WP_REST_Request $request ) {
+		$run = self::run( $request );
+		if ( $run instanceof WP_Error ) {
+			return $run;
+		}
+		self::load_cart();
+		$check = new ProductCheck();
+		$rows  = $check->rows( $run['rows'] );
+		if ( 0 === $check->addable( $rows ) ) {
+			return self::error( 'perfqty_nothing_to_add', __( 'None of these items can be added to the cart.', 'performant-quantity-calculator-for-woocommerce' ), 409 );
+		}
+		$result = ( new CartAdder( $check ) )->add( $run['rows'], $rows );
+		if ( $result['added'] ) {
+			/**
+			 * Fires after at least one row of a list was added to the cart.
+			 *
+			 * @param int                                                   $calculator_id Calculator id.
+			 * @param array<int, array{label: string, quantity: int}>       $added         What was added.
+			 * @param array<string, float>                                  $inputs        The parsed values.
+			 */
+			do_action( 'perfqty_added_to_cart', $run['id'], $result['added'], $run['values'] );
+		}
+		$result['cart_url'] = wc_get_cart_url();
+		$response           = new WP_REST_Response( $result );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * F4 steps 0 to 4, shared by POST /calculate and POST /cart so they refuse alike.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array{id: int, definition: array<string, mixed>, version: string, values: array<string, float>, rows: array<int, array<string, mixed>>}|WP_Error
+	 */
+	private static function run( WP_REST_Request $request ) {
 		if ( strlen( (string) $request->get_body() ) > 4096 ) {
 			return self::error( 'perfqty_too_large', __( 'That request is too large.', 'performant-quantity-calculator-for-woocommerce' ), 413 );
 		}
@@ -157,10 +217,22 @@ final class Rest {
 			Problems::record_failure( $id, $code, $line, $parsed['values'] );
 			return self::error( 'perfqty_formula_failed', self::formula_text( $code ), 422, compact( 'code', 'line' ) );
 		}
-		if ( self::has_session() && null === WC()->cart && function_exists( 'wc_load_cart' ) ) {
+		return array(
+			'id'         => $id,
+			'definition' => $definition,
+			'version'    => $version,
+			'values'     => $parsed['values'],
+			'rows'       => $result['rows'],
+		);
+	}
+
+	/**
+	 * Load the cart and its session once, when it is not loaded yet.
+	 */
+	private static function load_cart(): void {
+		if ( null === WC()->cart && function_exists( 'wc_load_cart' ) ) {
 			wc_load_cart();
 		}
-		return self::answer( $result['rows'], $version, self::note( $definition, $id ) );
 	}
 
 	/**
