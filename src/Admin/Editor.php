@@ -54,14 +54,71 @@ final class Editor {
 	}
 
 	/**
-	 * Load WooCommerce's product search on our edit screens only.
+	 * Load the editor script and WooCommerce's product search on our edit screens only.
 	 */
 	public static function enqueue(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( $screen && CalculatorType::POST_TYPE === $screen->post_type && 'post' === $screen->base ) {
-			wp_enqueue_style( 'woocommerce_admin_styles' );
-			wp_enqueue_script( 'wc-enhanced-select' );
+		$post   = get_post();
+		if ( ! $screen || CalculatorType::POST_TYPE !== $screen->post_type || 'post' !== $screen->base || ! $post || EditorForm::on_add_screen( $post ) ) {
+			return;
 		}
+		wp_enqueue_style( 'woocommerce_admin_styles' );
+		wp_enqueue_script( 'perfqty-editor', plugins_url( 'assets/editor.js', PERFQTY_FILE ), array( 'jquery', 'wp-api-fetch', 'wc-enhanced-select' ), PERFQTY_VERSION, true );
+		wp_localize_script( 'perfqty-editor', 'perfqtyEditor', self::script_settings( (int) $post->ID ) );
+	}
+
+	/**
+	 * What editor.js needs: the route, the caps (the server checks them too), blank rows and the texts.
+	 *
+	 * @param int $id Calculator id.
+	 * @return array<string, mixed>
+	 */
+	private static function script_settings( int $id ): array {
+		return array(
+			'route'    => 'performant-quantity/v1/preview',
+			'post'     => $id,
+			'caps'     => array(
+				'inputs' => 12,
+				'lines'  => 20,
+			),
+			'blank'    => array(
+				'inputs' => EditorForm::BLANK_INPUT,
+				'lines'  => EditorForm::BLANK_LINE,
+			),
+			'singular' => array(
+				'inputs' => __( 'input', 'performant-quantity-calculator-for-woocommerce' ),
+				'lines'  => __( 'item', 'performant-quantity-calculator-for-woocommerce' ),
+			),
+			'labels'   => array(
+				/* translators: 1: "input" or "item", 2: its number */
+				'up'          => __( 'Move %1$s %2$d up', 'performant-quantity-calculator-for-woocommerce' ),
+				/* translators: 1: "input" or "item", 2: its number */
+				'down'        => __( 'Move %1$s %2$d down', 'performant-quantity-calculator-for-woocommerce' ),
+				/* translators: 1: "input" or "item", 2: its number */
+				'remove'      => __( 'Remove %1$s %2$d', 'performant-quantity-calculator-for-woocommerce' ),
+				'upText'      => __( 'Move up', 'performant-quantity-calculator-for-woocommerce' ),
+				'downText'    => __( 'Move down', 'performant-quantity-calculator-for-woocommerce' ),
+				'removeText'  => __( 'Remove', 'performant-quantity-calculator-for-woocommerce' ),
+				'actions'     => __( 'Move or remove', 'performant-quantity-calculator-for-woocommerce' ),
+				'inputsAdd'   => __( 'Add input', 'performant-quantity-calculator-for-woocommerce' ),
+				'linesAdd'    => __( 'Add item', 'performant-quantity-calculator-for-woocommerce' ),
+				'testHeading' => __( 'Test', 'performant-quantity-calculator-for-woocommerce' ),
+				'test'        => __( 'Test', 'performant-quantity-calculator-for-woocommerce' ),
+				'fixFirst'    => __( 'Fix these first:', 'performant-quantity-calculator-for-woocommerce' ),
+				/* translators: 1: the problem, 2: the item's number */
+				'inLine'      => __( '%1$s, in line %2$d.', 'performant-quantity-calculator-for-woocommerce' ),
+				'unreachable' => __( 'The test could not reach the server. Try again.', 'performant-quantity-calculator-for-woocommerce' ),
+			),
+			'list'     => array(
+				'item'      => __( 'Item', 'performant-quantity-calculator-for-woocommerce' ),
+				'quantity'  => __( 'Quantity', 'performant-quantity-calculator-for-woocommerce' ),
+				'price'     => __( 'Price', 'performant-quantity-calculator-for-woocommerce' ),
+				'total'     => __( 'Total', 'performant-quantity-calculator-for-woocommerce' ),
+				'estimated' => __( 'Estimated total:', 'performant-quantity-calculator-for-woocommerce' ),
+				'delivery'  => __( 'Delivery, discounts and final taxes are worked out in the cart.', 'performant-quantity-calculator-for-woocommerce' ),
+				'nothing'   => __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ),
+			),
+		);
 	}
 
 	/**

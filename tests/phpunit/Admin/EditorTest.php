@@ -252,6 +252,42 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'perfqty[inputs]', $html );
 	}
 
+	/**
+	 * Make a screen current, as the admin does before admin_enqueue_scripts.
+	 *
+	 * @param string $screen Screen id, such as `perfqty_calc` or `dashboard`.
+	 * @param int    $post   Post id for the global post, 0 for none.
+	 */
+	private function enqueue_on( string $screen, int $post ): void {
+		wp_dequeue_script( 'perfqty-editor' );
+		wp_deregister_script( 'perfqty-editor' );
+		$GLOBALS['post'] = $post ? get_post( $post ) : null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Sets the screen up for the test.
+		set_current_screen( $screen );
+		Editor::enqueue();
+	}
+
+	public function test_script_is_enqueued_on_the_calculator_edit_screen_only() {
+		$this->enqueue_on( 'dashboard', 0 );
+		$this->assertFalse( wp_script_is( 'perfqty-editor', 'enqueued' ) );
+		$this->enqueue_on( 'post', self::factory()->post->create() );
+		$this->assertFalse( wp_script_is( 'perfqty-editor', 'enqueued' ) );
+		$this->enqueue_on( CalculatorType::POST_TYPE, $this->ids['calculators']['wall'] );
+		$this->assertTrue( wp_script_is( 'perfqty-editor', 'enqueued' ) );
+		$this->assertStringContainsString( 'perfqtyEditor', (string) wp_scripts()->get_data( 'perfqty-editor', 'data' ) );
+	}
+
+	public function test_script_is_not_enqueued_on_the_add_screen_at_the_cap() {
+		add_filter( 'perfqty_max_calculators', static fn() => 3 );
+		$auto = self::factory()->post->create(
+			array(
+				'post_type'   => CalculatorType::POST_TYPE,
+				'post_status' => 'auto-draft',
+			)
+		);
+		$this->enqueue_on( CalculatorType::POST_TYPE, $auto );
+		$this->assertFalse( wp_script_is( 'perfqty-editor', 'enqueued' ) );
+	}
+
 	public function test_valid_save_stays_within_the_budget() {
 		$id   = $this->new_calculator();
 		$form = $this->form_of( $this->ids['calculators']['wall'] );

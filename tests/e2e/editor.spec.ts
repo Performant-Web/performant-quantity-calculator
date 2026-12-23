@@ -1,0 +1,113 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import type { Page } from '@playwright/test';
+
+const SLUG = 'performant-quantity-calculator-for-woocommerce';
+const NEW_CALCULATOR = '/wp-admin/post-new.php?post_type=perfqty_calc';
+
+type Input = [ label: string, key: string, unit: string, min: string, max: string, whole: boolean, fallback: string ];
+const INPUTS: Input[] = [
+	[ 'Wall length', 'length', 'ft', '1', '1000', false, '' ],
+	[ 'Wall height', 'height', 'ft', '1', '40', false, '' ],
+	[ 'Doors and windows', 'openings', 'sq ft', '0', '10000', false, '0' ],
+	[ 'Corners', 'corners', '', '0', '100', true, '4' ],
+];
+// product search, label, formula, add waste, sold in multiples of
+const LINES: [ string, string, string, string, boolean, string ][] = [
+	[ 'Standard block', 'Standard block', '(length * height - openings) / 5.33', 'x', true, '1' ],
+	[ 'Corner block', 'Corner block', 'corners * ceil(height / 1.33)', '90', false, '1' ],
+	[ 'Rebar', 'Rebar', 'length * 3 / 20', 'x', true, '10' ],
+	[ 'Adhesive', 'Adhesive', '(length * height - openings) / 750', 'x', false, '1' ],
+];
+
+async function fillInput( page: Page, i: number, [ label, key, unit, min, max, whole, fallback ]: Input ) {
+	await page.locator( `#perfqty-f-inputs-${ i }-label` ).fill( label );
+	await page.locator( `#perfqty-f-inputs-${ i }-key` ).fill( key );
+	await page.locator( `#perfqty-f-inputs-${ i }-unit` ).fill( unit );
+	await page.locator( `#perfqty-f-inputs-${ i }-min` ).fill( min );
+	await page.locator( `#perfqty-f-inputs-${ i }-max` ).fill( max );
+	if ( whole ) {
+		await page.locator( `#perfqty-f-inputs-${ i }-whole` ).check();
+	}
+	await page.locator( `#perfqty-f-inputs-${ i }-default` ).fill( fallback );
+}
+
+async function fillLine( page: Page, i: number, [ search, label, formula, pick, waste, multiple ]: ( typeof LINES )[ number ] ) {
+	await page.locator( `#perfqty-f-lines-${ i }-product_id + .select2-container` ).click();
+	await page.locator( '.select2-search__field' ).fill( search );
+	const options = page.locator( '.select2-results__option', { hasText: pick === 'x' ? search : pick } );
+	await options.first().click();
+	await page.locator( `#perfqty-f-lines-${ i }-label` ).fill( label );
+	await page.locator( `#perfqty-f-lines-${ i }-formula` ).fill( formula );
+	if ( ! waste ) {
+		await page.locator( `#perfqty-f-lines-${ i }-waste` ).uncheck();
+	}
+	await page.locator( `#perfqty-f-lines-${ i }-multiple` ).fill( multiple );
+}
+
+test.describe( 'The editor', () => {
+	test.beforeAll( async () => {
+		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-products.php' ) ], { stdio: 'inherit' } );
+	} );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: `/wp/v2/plugins/${ SLUG }/${ SLUG }`, data: { status: 'active' } } );
+	} );
+
+	test( 'tests an unsaved Wall calculator, then publishes it', async ( { page } ) => {
+		await page.goto( NEW_CALCULATOR );
+		for ( let i = 0; i < INPUTS.length; i++ ) {
+			if ( i > 0 ) {
+				await page.getByRole( 'button', { name: 'Add input' } ).click();
+			}
+			await fillInput( page, i, INPUTS[ i ] );
+		}
+		for ( let i = 0; i < LINES.length; i++ ) {
+			if ( i > 0 ) {
+				await page.getByRole( 'button', { name: 'Add item' } ).click();
+			}
+			await fillLine( page, i, LINES[ i ] );
+		}
+		await page.getByLabel( 'Wall length (ft)' ).fill( '40' );
+		await page.getByLabel( 'Wall height (ft)' ).fill( '8' );
+		await page.getByLabel( 'Doors and windows (sq ft)' ).fill( '21' );
+		await page.getByLabel( 'Corners' ).last().fill( '4' );
+		await page.locator( '[data-perfqty-test-panel]' ).getByRole( 'button', { name: 'Test' } ).click();
+
+		const rows = page.locator( '[data-perfqty-test-panel] table.perfqty-list tbody tr' );
+		await expect( rows ).toHaveCount( 4 );
+		for ( const [ i, quantity ] of [ '62', '28', '10', '1' ].entries() ) {
+			await expect( rows.nth( i ).locator( 'td' ).nth( 1 ) ).toHaveText( quantity );
+			await expect( rows.nth( i ).locator( '.perfqty-working' ) ).not.toBeEmpty();
+		}
+
+		await page.locator( '#publish' ).click();
+		await expect( page.locator( '#perfqty-shortcode' ) ).toBeVisible();
+	} );
+
+	test( 'moves a row by keyboard and suggests a key from the label', async ( { page } ) => {
+		await page.goto( NEW_CALCULATOR );
+		await fillInput( page, 0, INPUTS[ 0 ] );
+		await page.getByRole( 'button', { name: 'Add input' } ).click();
+		await page.locator( '#perfqty-f-inputs-1-label' ).fill( 'Wall length' );
+		await expect( page.locator( '#perfqty-f-inputs-1-key' ) ).toHaveValue( 'wall_length' );
+
+		const up = page.getByRole( 'button', { name: 'Move input 2 up' } );
+		await up.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( page.locator( '#perfqty-f-inputs-0-key' ) ).toHaveValue( 'wall_length' );
+		await expect( page.locator( '#perfqty-f-inputs-1-key' ) ).toHaveValue( 'length' );
+		await expect( page.getByRole( 'button', { name: 'Move input 1 up' } ) ).toBeFocused();
+	} );
+
+	test( 'shows what to fix first and saves nothing', async ( { page } ) => {
+		await page.goto( NEW_CALCULATOR );
+		await fillInput( page, 0, INPUTS[ 0 ] );
+		await page.locator( '#perfqty-f-lines-0-formula' ).fill( 'length *' );
+		await page.locator( '[data-perfqty-test-panel]' ).getByRole( 'button', { name: 'Test' } ).click();
+		await expect( page.locator( '[data-perfqty-test-panel]' ) ).toContainText( 'Fix these first:' );
+		await expect( page.locator( '[data-perfqty-test-panel] li' ).first() ).toBeVisible();
+		await expect( page.locator( '#perfqty-shortcode' ) ).toHaveCount( 0 );
+	} );
+} );
