@@ -17,7 +17,6 @@ use Performant\QuantityCalculator\Formula\Working;
  */
 final class Calculation {
 
-	private const MAX_LINES    = 20;
 	private const MAX_QUANTITY = 1000000;
 
 	/**
@@ -31,7 +30,7 @@ final class Calculation {
 		$waste = (float) ( $definition['waste'] ?? 0 );
 		$keys  = array_map( 'strval', array_keys( $values ) );
 		$rows  = array();
-		$lines = array_slice( array_values( $definition['lines'] ?? array() ), 0, self::MAX_LINES );
+		$lines = array_slice( array_values( $definition['lines'] ?? array() ), 0, Definition::MAX_LINES );
 
 		foreach ( $lines as $i => $line ) {
 			$result = self::line( $line, $i + 1, $waste, $values, $keys );
