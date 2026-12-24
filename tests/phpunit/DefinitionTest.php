@@ -211,24 +211,45 @@ class DefinitionTest extends WP_UnitTestCase {
 	}
 
 	public function test_formulas() {
-		$d = $this->wall();
-		foreach ( array( "system('ls')", '$x', 'length ^ 2', '1e3', 'width * 2' ) as $i => $f ) {
-			$d['lines'][ $i % 4 ]['formula'] = $f;
-			$codes[]                         = $f;
-		}
-		$expected = array(
-			"system('ls')" => 'bad_character',
-			'$x'           => 'bad_character',
-			'length ^ 2'   => 'bad_character',
-			'1e3'          => 'bad_syntax',
-			'width * 2'    => 'unknown_name',
+		$keys   = array( 'length', 'height', 'openings', 'corners' );
+		$bad    = array(
+			array( "system('ls')", 'bad_character' ),
+			array( '$x', 'bad_character' ),
+			array( 'length ^ 2', 'bad_character' ),
+			array( '1e3', 'bad_syntax' ),
 		);
-		foreach ( $expected as $f => $code ) {
-			$d['lines'][0]['formula'] = $f;
-			$parsed                   = \Performant\QuantityCalculator\Formula\Parser::parse( $f, array( 'length' ) );
-			$this->assertSame( $code, $parsed['code'] );
-			$this->assertSame( $parsed['message'], $this->errors( $d )['lines.0.formula'] );
+		$d      = $this->wall();
+		$parsed = array();
+		foreach ( $bad as $i => $case ) {
+			$d['lines'][ $i ]['formula'] = $case[0];
+			$parsed[ $i ]                = \Performant\QuantityCalculator\Formula\Parser::parse( $case[0], $keys );
+			$this->assertSame( $case[1], $parsed[ $i ]['code'] );
 		}
+		$e = $this->errors( $d );
+		foreach ( $bad as $i => $case ) {
+			$this->assertSame( $parsed[ $i ]['message'], $e[ "lines.$i.formula" ], $case[0] );
+		}
+		$fresh                        = $this->wall();
+		$fresh['lines'][0]['formula'] = 'width * 2';
+		$unknown                      = \Performant\QuantityCalculator\Formula\Parser::parse( 'width * 2', $keys );
+		$this->assertSame( 'unknown_name', $unknown['code'] );
+		$this->assertSame( $unknown['message'], $this->errors( $fresh )['lines.0.formula'] );
+	}
+
+	public function test_min_max_bounds() {
+		$d                     = $this->wall();
+		$d['inputs'][0]['min'] = -1000000001;
+		$this->assertSame( 'The smallest value must be less than the largest.', $this->errors( $d )['inputs.0.min'] );
+		$d                     = $this->wall();
+		$d['inputs'][0]['max'] = 1000000001;
+		$this->assertSame( 'The smallest value must be less than the largest.', $this->errors( $d )['inputs.0.min'] );
+		$d                     = $this->wall();
+		$d['inputs'][0]['min'] = 'abc';
+		$this->assertSame( 'The smallest value must be less than the largest.', $this->errors( $d )['inputs.0.min'] );
+		$d                     = $this->wall();
+		$d['inputs'][0]['min'] = -1000000000;
+		$d['inputs'][0]['max'] = 1000000000;
+		$this->assertTrue( Definition::check( $d )['ok'] );
 	}
 
 	public function test_three_errors() {
