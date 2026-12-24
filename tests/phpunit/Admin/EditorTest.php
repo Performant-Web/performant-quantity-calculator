@@ -172,6 +172,18 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( 62, $result['rows'][0]['quantity'] );
 	}
 
+	public function test_field_error_is_styled_by_a_wordpress_class_not_inline() {
+		$id   = $this->ids['calculators']['wall'];
+		$form = $this->form_of( $id );
+
+		$form['lines'][0]['formula'] = 'length *';
+		$this->submit( $id, $form );
+		$html = $this->box( $id );
+		$this->assertStringContainsString( 'id="perfqty-err-lines-0-formula"', $html );
+		$this->assertStringContainsString( 'class="error-message"', $html );
+		$this->assertStringNotContainsString( 'style=', $html );
+	}
+
 	public function test_discard_with_a_valid_nonce() {
 		$id = $this->ids['calculators']['wall'];
 		Definition::store_draft( $id, array( 'waste' => '1' ) );
@@ -322,19 +334,26 @@ class EditorTest extends WP_UnitTestCase {
 				return $pre;
 			}
 		);
+		if ( defined( 'SAVEQUERIES' ) && ! SAVEQUERIES ) {
+			$this->markTestSkipped( 'SAVEQUERIES is false, so the queries cannot be counted.' );
+		}
 		if ( ! defined( 'SAVEQUERIES' ) ) {
 			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own constant.
 		}
 		$wpdb->queries = array();
 		$this->submit( $id, $form );
+		// Prove the measurement worked: an empty list would pass every bound below.
+		$this->assertNotEmpty( $wpdb->queries, 'SAVEQUERIES recorded nothing.' );
 		$ours = array();
 		foreach ( $wpdb->queries as $query ) {
 			if ( 1 === preg_match( '/Performant\\\\QuantityCalculator\\\\(?!Tests)/', (string) $query[2] ) ) {
 				$ours[] = $query[0];
 			}
 		}
+		$this->assertGreaterThanOrEqual( 1, count( $ours ), 'The save wrote no query of ours; the stack filter matched nothing.' );
 		$this->assertLessThanOrEqual( 16, count( $ours ), implode( "\n", $ours ) );
-		$this->assertLessThanOrEqual( 5, $loads );
+		// Four line products plus the Corner block's parent: five loads, no more, no fewer.
+		$this->assertSame( 5, $loads );
 		$this->assertSame( 0, $http );
 	}
 
