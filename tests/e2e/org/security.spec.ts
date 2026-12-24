@@ -14,7 +14,7 @@ import { setPluginStatus } from '../utils/main-flow';
 //
 // /calculate and /cart are public on purpose (SPEC §9, REST: a shopper needs no capability to see a list or to
 // fill their own cart), so they are listed but have no refusal of that kind; what they refuse is in
-// calculator.spec.ts and cart.spec.ts. 
+// calculator.spec.ts and cart.spec.ts.
 const PUBLIC_REST = [ '/performant-quantity/v1/calculate', '/performant-quantity/v1/cart' ];
 const REST = [ '/performant-quantity/v1', ...PUBLIC_REST, '/performant-quantity/v1/calculators', '/performant-quantity/v1/preview' ];
 const AJAX: string[] = [];
@@ -104,7 +104,8 @@ test.describe( 'Org pain suite: our entry points', () => {
 		const url = ( nonce: string ) => `/wp-admin/admin-post.php?action=perfqty_discard_draft&post=${ calculator }${ nonce ? `&_wpnonce=${ nonce }` : '' }`;
 		const anonymous = await playwright.request.newContext( { baseURL: 'http://localhost:8888', storageState: { cookies: [], origins: [] } } );
 		const first = await anonymous.get( url( '' ), { maxRedirects: 0 } );
-		expect( first.status(), 'anonymous' ).toBeGreaterThanOrEqual( 400 );
+		// admin-post.php answers 400 to a logged-out request when no admin_post_nopriv_ hook exists for the action.
+		expect( first.status(), 'anonymous' ).toBe( 400 );
 		await anonymous.dispose();
 
 		const { context, request } = await subscriber( browser );
