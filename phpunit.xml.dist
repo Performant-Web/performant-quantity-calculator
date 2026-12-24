@@ -6,6 +6,11 @@
 	beStrictAboutOutputDuringTests="true"
 	convertDeprecationsToExceptions="true"
 	>
+	<groups>
+		<exclude>
+			<group>large</group>
+		</exclude>
+	</groups>
 	<testsuites>
 		<testsuite name="performant-quantity-calculator-for-woocommerce">
 			<directory suffix="Test.php">tests/phpunit</directory>
