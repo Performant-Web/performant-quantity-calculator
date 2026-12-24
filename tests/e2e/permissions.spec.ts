@@ -33,6 +33,14 @@ test.describe( 'Permissions (F6)', () => {
 		wp( 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) );
 		calculator = Number( wp( 'post', 'list', '--post_type=perfqty_calc', '--post_status=publish', '--title=Wall', '--field=ID' ).split( '\n' )[ 0 ] );
 		version = wp( 'post', 'meta', 'get', String( calculator ), '_perfqty_version' );
+		// A run that died before afterAll leaves the users behind, and user create would then fail; clear them first.
+		for ( const role of [ 'subscriber', 'author' ] ) {
+			try {
+				wp( 'user', 'delete', `perfqty-${ role }`, '--yes' );
+			} catch {
+				// Not there: the normal case.
+			}
+		}
 		for ( const role of [ 'subscriber', 'author' ] ) {
 			wp( 'user', 'create', `perfqty-${ role }`, `perfqty-${ role }@example.com`, `--role=${ role }`, `--user_pass=${ PASSWORD }` );
 		}
@@ -52,6 +60,7 @@ test.describe( 'Permissions (F6)', () => {
 		expect( ( await context.get( `${ API }/calculators` ) ).status() ).toBe( 401 );
 		expect( ( await context.post( `${ API }/preview`, preview() ) ).status() ).toBe( 401 );
 		expect( ( await context.post( `${ API }/calculate`, calc() ) ).status() ).toBe( 200 );
+		expect( ( await context.post( `${ API }/cart`, calc() ) ).status() ).toBe( 200 );
 		await context.dispose();
 
 		const page = await ( await browser.newContext( { storageState: { cookies: [], origins: [] } } ) ).newPage();
@@ -61,7 +70,7 @@ test.describe( 'Permissions (F6)', () => {
 		}
 	} );
 
-	test( 'a subscriber: 403 on the screens and on every route except calculate', async ( { browser } ) => {
+	test( 'a subscriber: 403 on the screens and on every route except calculate and cart', async ( { browser } ) => {
 		const s = await signIn( browser, 'perfqty-subscriber' );
 		const headers = { 'X-WP-Nonce': s.nonce };
 		for ( const url of [ SCREEN, EDIT ] ) {
@@ -70,6 +79,7 @@ test.describe( 'Permissions (F6)', () => {
 		expect( ( await s.api.get( `${ API }/calculators`, { headers } ) ).status() ).toBe( 403 );
 		expect( ( await s.api.post( `${ API }/preview`, { headers, ...preview() } ) ).status() ).toBe( 403 );
 		expect( ( await s.api.post( `${ API }/calculate`, { headers, ...calc() } ) ).status() ).toBe( 200 );
+		expect( ( await s.api.post( `${ API }/cart`, { headers, ...calc() } ) ).status() ).toBe( 200 );
 		await s.close();
 	} );
 
