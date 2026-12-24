@@ -33,6 +33,15 @@ class CalculatorTypeTest extends WP_UnitTestCase {
 		return self::factory()->user->create( array( 'role' => $role ) );
 	}
 
+	/**
+	 * Undo test_capabilities: it re-registers the type under a filter, and registration is global, so put the default back.
+	 */
+	public function tear_down(): void {
+		remove_all_filters( 'perfqty_capability' );
+		T::register();
+		parent::tear_down();
+	}
+
 	public function test_post_type_arguments() {
 		$o = get_post_type_object( T::POST_TYPE );
 		$this->assertFalse( $o->public );
@@ -60,6 +69,13 @@ class CalculatorTypeTest extends WP_UnitTestCase {
 		T::register(); // The capability is read when the type is registered.
 		$this->assertFalse( user_can( $shop, 'edit_post', $id ) );
 		$this->assertTrue( user_can( $this->user( 'administrator' ), 'edit_post', $id ) );
+	}
+
+	/**
+	 * Runs after test_capabilities in declaration order: it sees the capability that tear_down() restored.
+	 */
+	public function test_capability_restored_for_later_tests() {
+		$this->assertSame( 'manage_woocommerce', get_post_type_object( T::POST_TYPE )->cap->edit_posts );
 	}
 
 	public function test_meta_registered_not_in_rest() {
@@ -96,11 +112,18 @@ class CalculatorTypeTest extends WP_UnitTestCase {
 		$this->assertSame( 'publish', get_post( $id2 )->post_status );
 	}
 
-	public function test_allow_publish_before_insert_is_for_updates_only() {
+	public function test_password_is_ignored() {
 		$id = $this->make();
-		T::allow_publish( $id );
-		$this->set( $id, array( 'post_status' => 'publish' ) );
-		$this->assertSame( 'publish', get_post( $id )->post_status );
+		update_post_meta( $id, T::META_DEFINITION, self::DEF );
+		$this->set(
+			$id,
+			array(
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			)
+		);
+		$this->assertTrue( T::is_live( $id ) );
+		$this->assertContains( $id, T::live_ids() );
 	}
 
 	public function test_is_live_and_live_ids() {
