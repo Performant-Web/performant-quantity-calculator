@@ -16,6 +16,15 @@ test.describe( 'The screen, without JavaScript', () => {
 		await requestUtils.rest( { method: 'PUT', path: `/wp/v2/plugins/${ SLUG }/${ SLUG }`, data: { status: 'active' } } );
 	} );
 
+	// Runs even when an assertion fails, so a failed run cannot leave the option for later specs.
+	test.afterAll( async () => {
+		try {
+			execFileSync( 'wp', [ 'option', 'delete', 'perfqty_keep_data' ] );
+		} catch {
+			// Absent when the first test failed before it saved the option.
+		}
+	} );
+
 	test( 'lists, trashes, restores, deletes and keeps data', async ( { page } ) => {
 		await page.goto( SCREEN );
 		const wall = page.locator( 'tr', { hasText: 'Wall' } ).first();
@@ -44,7 +53,6 @@ test.describe( 'The screen, without JavaScript', () => {
 		await page.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( page.getByText( 'Saved.' ) ).toBeVisible();
 		expect( execFileSync( 'wp', [ 'option', 'get', 'perfqty_keep_data' ] ).toString().trim() ).toBe( '1' );
-		execFileSync( 'wp', [ 'option', 'delete', 'perfqty_keep_data' ] );
 	} );
 
 	test( 'Check now queues a run and the screen shows it done after the job ran', async ( { page } ) => {
