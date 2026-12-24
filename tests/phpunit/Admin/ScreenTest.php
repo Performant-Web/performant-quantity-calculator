@@ -278,15 +278,31 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 		wp_cache_flush();
 		global $wpdb;
+		// Count products loaded: the same probe EditorTest uses for the save budget. The screen must load none.
+		$products = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $class_name ) use ( &$products ) {
+				++$products;
+				return $class_name;
+			}
+		);
 		// Count our queries: on multisite WordPress also loads the super admin list and the user, which are not ours.
 		if ( ! defined( 'SAVEQUERIES' ) ) {
 			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
 		}
 		$wpdb->queries = array();
+		$before        = $wpdb->num_queries;
 		$html          = $this->html();
 		$this->assertSame( 50, substr_count( $html, '<tr><td' ) );
 		$this->assertStringContainsString( 'id="perfqty-diagnostics"', $html );
+		// Prove the measurement worked: an empty count would pass the bound below.
+		$this->assertGreaterThanOrEqual( 1, $wpdb->num_queries - $before, 'SAVEQUERIES recorded nothing.' );
+		$this->assertSame( 0, $products, 'The screen loaded a product.' );
+		$product_sql = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => 1 === preg_match( "/'product(_variation)?'/", $sql ) );
+		$this->assertSame( array(), array_values( $product_sql ), 'A query read a product post.' );
 		$ours = array_filter( array_column( $wpdb->queries, 0 ), fn( $sql ) => ! preg_match( '/wptests_(users|usermeta|sitemeta)\b/', $sql ) );
+		$this->assertGreaterThanOrEqual( 1, count( $ours ), 'No query of ours was counted.' );
 		$this->assertLessThanOrEqual( 10, count( $ours ), implode( "\n", $ours ) );
 	}
 
