@@ -118,6 +118,35 @@ class EmbedTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * The script reads these keys from perfqtyLabels; a missing one prints "undefined" on the page.
+	 */
+	public function test_labels_cover_every_key_the_script_reads() {
+		$labels = Embed::labels();
+		foreach ( array( 'addAll', 'addSome', 'addToCart', 'added', 'changed', 'estimated', 'expired', 'failed', 'gone', 'item', 'notAdded', 'nothing', 'nothingToAdd', 'price', 'quantity', 'reload', 'retry', 'total', 'unreachable', 'viewCart', 'working' ) as $key ) {
+			$this->assertArrayHasKey( $key, $labels );
+		}
+		// calculator.js splits this at %s into the estimate and the delivery note, so both halves must exist.
+		$this->assertSame( 1, substr_count( $labels['estimated'], '%s' ) );
+		$parts = explode( '%s', $labels['estimated'] );
+		$this->assertNotSame( '', trim( $parts[1] ?? '' ) );
+	}
+
+	public function test_shortcode_in_a_product_description_shows_the_form() {
+		$id      = $this->ids['calculators']['wall'];
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Wall kit' );
+		$product->set_status( 'publish' );
+		$product->set_description( '[performant_quantity_calculator id="' . $id . '"]' );
+		$product_id = $product->save();
+
+		$this->go_to( get_permalink( $product_id ) );
+		// The description goes through core's content filters, as a shopper's page does; the hook is core's, not ours.
+		$html = apply_filters( 'the_content', get_post_field( 'post_content', $product_id ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$this->assertStringContainsString( 'perfqty-form', $html );
+		$this->assertStringContainsString( 'Wall length', $html );
+	}
+
 	public function test_query_budget_and_no_product_load() {
 		global $wpdb;
 		$id = $this->ids['calculators']['wall'];
