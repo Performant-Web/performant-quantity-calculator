@@ -119,7 +119,6 @@ final class EditorForm {
 		foreach ( $rows as $i => $row ) {
 			echo '<tr>';
 			foreach ( $labels as $field => $label ) {
-				$path = "$group.$i.$field";
 				echo '<td>';
 				self::field( "$group.$i.$field", $label, is_array( $row ) ? ( $row[ $field ] ?? '' ) : '', $errs, self::type( $field ) );
 				echo '</td>';
@@ -155,7 +154,7 @@ final class EditorForm {
 		} elseif ( 'product' === $type ) {
 			self::product_select( $attrs, (int) $value );
 		} else {
-			printf( '<input type="%s" %s value="%s"%s>', 'number' === $type ? 'text' : 'text', $attrs, esc_attr( self::text( $value ) ), 'number' === $type ? ' inputmode="decimal"' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			printf( '<input type="text" %s value="%s"%s>', $attrs, esc_attr( self::text( $value ) ), 'number' === $type ? ' inputmode="decimal"' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		if ( null !== $error ) {
 			self::error( str_replace( '.', '-', $path ), $error );
@@ -181,7 +180,8 @@ final class EditorForm {
 	 * @param string $error Message.
 	 */
 	private static function error( string $slug, string $error ): void {
-		printf( '<p class="description" style="color:#b32d2e" id="perfqty-err-%s">%s</p>', esc_attr( $slug ), esc_html( $error ) );
+		// error-message is WordPress's own error text colour (wp-admin/css/common.css), so the screen stays native.
+		printf( '<p class="error-message" id="perfqty-err-%s">%s</p>', esc_attr( $slug ), esc_html( $error ) );
 	}
 
 	/**
