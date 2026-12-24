@@ -90,34 +90,50 @@ test.describe( 'Org pain suite: our entry points', () => {
 		await context.close();
 	} );
 
-	test( 'the routes that need a capability refuse the administrator without a valid nonce', async ( { page } ) => {
-		for ( const headers of [ {}, { 'X-WP-Nonce': 'wrong' } ] ) {
-			const label = Object.keys( headers ).length ? 'a wrong nonce' : 'no nonce';
-			const list = await page.request.get( `${ REST_BASE }/calculators`, { headers } );
-			expect( refused( list.status() ), `GET /calculators with ${ label } answered ${ list.status() }` ).toBe( true );
-			const preview = await page.request.post( `${ REST_BASE }/preview`, { headers, data: { definition: {}, inputs: {} } } );
-			expect( refused( preview.status() ), `POST /preview with ${ label } answered ${ preview.status() }` ).toBe( true );
-		}
+	test( 'the routes that need a capability refuse the administrator without a nonce', async ( { page } ) => {
+		const list = await page.request.get( `${ REST_BASE }/calculators` );
+		expect( refused( list.status() ), `GET /calculators with no nonce answered ${ list.status() }` ).toBe( true );
+		const preview = await page.request.post( `${ REST_BASE }/preview`, { data: { definition: {}, inputs: {} } } );
+		expect( refused( preview.status() ), `POST /preview with no nonce answered ${ preview.status() }` ).toBe( true );
 	} );
 
-	test( 'discard draft refuses anonymous users, a subscriber and a missing or wrong nonce', async ( { page, browser, playwright } ) => {
-		const url = ( nonce: string ) => `/wp-admin/admin-post.php?action=perfqty_discard_draft&post=${ calculator }${ nonce ? `&_wpnonce=${ nonce }` : '' }`;
+	test( 'the routes that need a capability refuse the administrator with a wrong nonce', async ( { page } ) => {
+		const headers = { 'X-WP-Nonce': 'wrong' };
+		const list = await page.request.get( `${ REST_BASE }/calculators`, { headers } );
+		expect( refused( list.status() ), `GET /calculators with a wrong nonce answered ${ list.status() }` ).toBe( true );
+		const preview = await page.request.post( `${ REST_BASE }/preview`, { headers, data: { definition: {}, inputs: {} } } );
+		expect( refused( preview.status() ), `POST /preview with a wrong nonce answered ${ preview.status() }` ).toBe( true );
+	} );
+
+	const discardUrl = ( nonce: string ) => `/wp-admin/admin-post.php?action=perfqty_discard_draft&post=${ calculator }${ nonce ? `&_wpnonce=${ nonce }` : '' }`;
+
+	test( 'discard draft refuses anonymous users', async ( { playwright } ) => {
 		const anonymous = await playwright.request.newContext( { baseURL: 'http://localhost:8888', storageState: { cookies: [], origins: [] } } );
-		const first = await anonymous.get( url( '' ), { maxRedirects: 0 } );
+		const first = await anonymous.get( discardUrl( '' ), { maxRedirects: 0 } );
 		// admin-post.php answers 400 to a logged-out request when no admin_post_nopriv_ hook exists for the action.
+		// Core answers this, so it cannot fail on its own; it guards against a nopriv hook being added.
 		expect( first.status(), 'anonymous' ).toBe( 400 );
 		await anonymous.dispose();
+	} );
 
+	test( 'discard draft refuses a subscriber with their own valid nonce', async ( { browser } ) => {
 		const { context, request } = await subscriber( browser );
 		const own = ( await probe( request, `perfqty_discard_${ calculator }` ) ).nonce;
-		const sub = await request.get( url( own ), { maxRedirects: 0 } );
+		const sub = await request.get( discardUrl( own ), { maxRedirects: 0 } );
 		expect( sub.status(), 'a subscriber with their own valid nonce' ).toBe( 403 );
 		await context.close();
+		draftKept();
+	} );
 
-		for ( const nonce of [ '', 'wrong' ] ) {
-			const admin = await page.request.get( url( nonce ), { maxRedirects: 0 } );
-			expect( admin.status(), `the administrator with ${ nonce || 'no' } nonce` ).toBe( 403 );
-		}
+	test( 'discard draft refuses the administrator without a nonce', async ( { page } ) => {
+		const admin = await page.request.get( discardUrl( '' ), { maxRedirects: 0 } );
+		expect( admin.status(), 'the administrator with no nonce' ).toBe( 403 );
+		draftKept();
+	} );
+
+	test( 'discard draft refuses the administrator with a wrong nonce', async ( { page } ) => {
+		const admin = await page.request.get( discardUrl( 'wrong' ), { maxRedirects: 0 } );
+		expect( admin.status(), 'the administrator with a wrong nonce' ).toBe( 403 );
 		draftKept();
 	} );
 } );
