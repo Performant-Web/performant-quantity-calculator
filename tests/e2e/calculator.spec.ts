@@ -21,21 +21,31 @@ const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '
 
 test.describe( 'The list on a page', () => {
 	test.beforeAll( seed );
+	// change-wall.php edits the Wall; put the fixture's Wall back for later specs and --repeat-each.
+	test.afterAll( seed );
 
 	test.beforeEach( async ( { requestUtils } ) => {
 		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
 	} );
 
-	test( 'typing sends one request after 0.4 s and shows the worked example', async ( { page, requestUtils } ) => {
-		const requests: string[] = [];
-		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1' ) && requests.push( r.url() ) );
+	test( 'nothing is sent on load; one request follows the last keystroke and shows the worked example', async ( { page, requestUtils } ) => {
+		const requests: { url: string; body: unknown }[] = [];
+		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1' ) && requests.push( { url: r.url(), body: r.postDataJSON() } ) );
+		// The clock is paused so the 400 ms debounce only fires when this test advances it.
+		await page.clock.install();
 		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
-		await page.waitForTimeout( 800 );
+		await expect( page.getByLabel( 'Wall length' ) ).toBeVisible();
+		await page.clock.pauseAt( new Date( Date.now() + 60_000 ) );
+		await page.clock.runFor( 1000 );
 		expect( requests ).toHaveLength( 0 );
 		await fillWall( page, WORKED );
+		await page.clock.runFor( 400 );
 		const rows = page.locator( '.perfqty-list tbody tr' );
 		await expect( rows ).toHaveCount( 4 );
-		expect( requests.filter( ( u ) => u.includes( 'calculate' ) ) ).toHaveLength( 1 );
+		await page.clock.runFor( 1000 );
+		const calculates = requests.filter( ( r ) => r.url.includes( 'calculate' ) );
+		expect( calculates ).toHaveLength( 1 );
+		expect( Object.keys( calculates[ 0 ].body as object ).sort() ).toEqual( [ 'calculator', 'inputs', 'version' ] );
 		for ( const quantity of [ '62', '28', '10', '1' ] ) {
 			await expect( page.locator( '.perfqty-list td:nth-child(2)', { hasText: new RegExp( `^${ quantity }$` ) } ) ).toHaveCount( 1 );
 		}
