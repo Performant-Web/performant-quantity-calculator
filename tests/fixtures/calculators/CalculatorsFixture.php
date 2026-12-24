@@ -52,6 +52,40 @@ final class CalculatorsFixture {
 	}
 
 	/**
+	 * The large run (SPEC §12): 50 live calculators of 20 lines over 20 simple products.
+	 *
+	 * @return array{products: array<int, int>, calculators: array<int, int>}
+	 * @throws RuntimeException Naming the step that failed.
+	 */
+	public static function large(): array {
+		$products = array();
+		for ( $i = 1; $i <= 20; $i++ ) {
+			$products[] = self::simple( "Large product {$i}", '2.50' );
+		}
+		$lines = array();
+		foreach ( $products as $product ) {
+			$lines[] = self::line( $product, 'count * 2' );
+		}
+		$calculators = array();
+		for ( $i = 1; $i <= 50; $i++ ) {
+			$calculators[] = self::calculator(
+				"Large calculator {$i}",
+				'publish',
+				array(
+					'waste'  => 0,
+					'note'   => '',
+					'inputs' => array( self::input( 'count', 'Count', '', 1, 100, 1, true ) ),
+					'lines'  => $lines,
+				)
+			);
+		}
+		return array(
+			'products'    => $products,
+			'calculators' => $calculators,
+		);
+	}
+
+	/**
 	 * The seven products (the Corner block with its two variations).
 	 *
 	 * @return array<string, int>
