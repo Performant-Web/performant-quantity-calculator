@@ -332,7 +332,8 @@ class RestTest extends WP_UnitTestCase {
 
 		$bad = $this->calculate( $id, array_merge( $typed, array( 'layout' => '' ) ) );
 		$this->assertSame( 400, $bad->get_status() );
-		$this->assertSame( 'Choose an option.', ((array) $bad->get_data()['data']['errors'])['layout'] );
+		$bad_errors = (array) $bad->get_data()['data']['errors'];
+		$this->assertSame( 'Choose an option.', $bad_errors['layout'] );
 
 		$stale = $this->calculate( $id, $typed, array(), 'stale' );
 		$this->assertSame( 409, $stale->get_status() );

@@ -408,11 +408,7 @@ class DefinitionTest extends WP_UnitTestCase {
 			array( array( 'type' => 'bogus' ), 'inputs.4.type', 'Choose a type.' ),
 			array( array( 'type' => 'feet_inches' ), 'inputs.4.type', 'Choose a type.' ),
 			array( array( 'options' => array( $this->opt( 'a' ) ) ), 'inputs.4.options', 'Add at least two options.' ),
-			array(
-				array(
-					'options' => $many,
-					'default' => '',
-				), 'inputs.4.options', 'A choice can have 20 options.' ),
+			array( $this->opts( $many ), 'inputs.4.options', 'A choice can have 20 options.' ),
 			array( array( 'options' => array( $this->opt( 'A B' ), $this->opt( 'b' ) ) ), 'inputs.4.options.0.key', $key_text ),
 			array( $this->opts( array( $this->opt( 'a' ), $this->opt( 'a' ) ) ), 'inputs.4.options.1.key', 'Two options use the key "a".' ),
 			array( $this->opts( array( $this->opt( 'a', '' ), $this->opt( 'b' ) ) ), 'inputs.4.options.0.label', 'Enter a label.' ),

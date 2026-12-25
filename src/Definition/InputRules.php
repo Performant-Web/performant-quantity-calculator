@@ -57,7 +57,7 @@ final class InputRules {
 			if ( 'choice' === $type ) {
 				$options = self::options( $item, $p, $errors );
 				if ( ! isset( $errors[ $p . 'key' ] ) ) {
-					$choices[ $key ] = array_column( $options['options'], 'key' );
+					$choices[ $key ] = array_map( 'strval', array_column( $options['options'], 'key' ) );
 				}
 				$out[] = array(
 					'key'   => $key,
