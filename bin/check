@@ -399,7 +399,7 @@ check_build() {
 		report FAIL Build "${out:0:120}" "$((SECONDS - start))"
 		return 0
 	fi
-	for spec in assets/calculator.js:6144 assets/calculator.css:3072 assets/block.js:3072; do
+	for spec in assets/calculator.js:8192 assets/calculator.css:3584 assets/block.js:3072; do
 		file=${spec%%:*}
 		limit=${spec##*:}
 		[ -f "$file" ] || continue

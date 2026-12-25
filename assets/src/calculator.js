@@ -21,9 +21,28 @@ function perfqtyListLabels( labels ) {
 }
 
 function perfqtyPrepareField( input ) {
+	if ( input.tagName === 'SELECT' ) {
+		return;
+	}
 	input.min = input.dataset.min;
 	input.max = input.dataset.max;
 	input.step = input.dataset.whole === '1' ? '1' : 'any';
+}
+
+function perfqtySelect( input, labels ) {
+	const select = document.createElement( 'select' );
+	const options = input.options.map( ( o ) => [ o.key, o.label ] );
+	if ( ! input.default ) {
+		options.unshift( [ '', labels.choose ] );
+	}
+	options.forEach( ( [ key, text ] ) => {
+		const option = document.createElement( 'option' );
+		option.value = key;
+		option.textContent = text;
+		select.appendChild( option );
+	} );
+	select.value = input.default || '';
+	return select;
 }
 
 function perfqtyFieldMarkup( input, prefix ) {
@@ -35,15 +54,20 @@ function perfqtyFieldMarkup( input, prefix ) {
 	label.textContent = input.label;
 	const control = document.createElement( 'span' );
 	control.className = 'perfqty-control';
-	const box = document.createElement( 'input' );
-	box.type = 'number';
-	box.inputMode = 'decimal';
+	const choice = input.type === 'choice';
+	const box = choice
+		? perfqtySelect( input, perfqtyLabels )
+		: document.createElement( 'input' );
 	box.id = id;
 	box.name = input.key;
-	box.value = input.default === null ? '' : String( input.default );
-	box.dataset.min = input.min;
-	box.dataset.max = input.max;
-	box.dataset.whole = input.whole ? '1' : '0';
+	if ( ! choice ) {
+		box.type = 'number';
+		box.inputMode = 'decimal';
+		box.value = input.default === null ? '' : String( input.default );
+		box.dataset.min = input.min;
+		box.dataset.max = input.max;
+		box.dataset.whole = input.whole ? '1' : '0';
+	}
 	control.appendChild( box );
 	if ( input.unit ) {
 		const unit = document.createElement( 'span' );
@@ -99,7 +123,7 @@ function perfqtySetup( root ) {
 		added: null,
 	};
 
-	const inputs = () => Array.from( form.querySelectorAll( 'input' ) );
+	const inputs = () => Array.from( form.querySelectorAll( 'input, select' ) );
 	// The "Added to your cart" box outlives the list: only the next /cart answer replaces it.
 	const emptyRegion = () => {
 		region.textContent = '';
@@ -178,9 +202,15 @@ function perfqtySetup( root ) {
 		const actions = form.querySelector( '.perfqty-actions' );
 		data.form.inputs.forEach( ( input ) => {
 			const field = perfqtyFieldMarkup( input, prefix );
-			const box = field.querySelector( 'input' );
-			if ( typed[ input.key ] !== undefined ) {
-				box.value = typed[ input.key ];
+			const box = field.querySelector( 'input, select' );
+			const kept = typed[ input.key ];
+			// A chosen option stays chosen only while its key still exists.
+			if (
+				kept !== undefined &&
+				( ! input.options ||
+					input.options.some( ( o ) => o.key === kept ) )
+			) {
+				box.value = kept;
 			}
 			perfqtyPrepareField( box );
 			form.insertBefore( field, actions );

@@ -54,6 +54,10 @@ No. Every price and line total is WooCommerce's own price for that product or va
 
 A line points at a simple product or at one variation of a variable product, and its quantity is a whole number. Grouped, external, subscription and bundle products cannot be used as lines.
 
+= Can a calculator ask the shopper to pick an option? =
+
+Yes. A choice input is a drop-down, such as a floor layout. Each option has a number your formulas use, and a line can be shown only for some options. The shopper sees the option names, never the numbers.
+
 = Does it work with the cart and checkout blocks and with page caches? =
 
 Yes. Adding the list works with the classic cart and the block cart, checkout and mini-cart. The calculator works on pages served from a page cache.
@@ -92,6 +96,7 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 
 = 0.1.0 =
 * In development.
+* A choice input shows as a drop-down on the page; a page held by a cache redraws it when an option was added.
 * Copy on the list makes a draft copy of a calculator with its saved definition, checks its products, and opens it for editing.
 * A row on sale shows its regular total struck through, and a list with a saving says "You save" the amount; prices are never changed.
 * The calculator editor's Inputs and Items tables fit the screen at 1280 px and on a phone, and the empty last item shows the product search.

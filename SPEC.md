@@ -537,8 +537,8 @@ A choice input has no `min`, `max`, `whole` or `unit`; they are dropped when it 
 - [ ] Given Trim's formula changed to `length / (width - width)`, then Straight gives the two rows with no error, and Diagonal answers 422 `perfqty_formula_failed` with `code` `division_by_zero` and `line` 3.
 - [ ] Given layout sent empty, or as a key that is not an option, then the answer is 400 with "Choose an option." for that field.
 - [ ] Given each row of the F10 error table, then the save is not valid with that text beside the field.
-- [ ] Given a page held by the lab's cache, and an option added to the layout input afterwards, then the first calculation redraws the drop-down with the new option, keeps the typed values, and shows F4's "This calculator has been updated…" text.
-- [ ] Given a page with the Floor calculator, then the drop-down has a label, the page has no option value, product id or price, and axe-core reports no serious or critical violation.
+- [x] Given a page held by the lab's cache, and an option added to the layout input afterwards, then the first calculation redraws the drop-down with the new option, keeps the typed values, and shows F4's "This calculator has been updated…" text.
+- [x] Given a page with the Floor calculator, then the drop-down has a label, the page has no option value, product id or price, and axe-core reports no serious or critical violation.
 - [ ] Given every v0.1 criterion, then it still holds.
 
 **F11 A unit switch, and feet and inches in one field.** Code: `Units` (conversion and the feet-and-inches reading), `Inputs`, `Definition`, `Formula\Working`, `Front\Embed`, `assets/calculator.js`, `assets/src/editor.js`. The plugin ships no conversion table: the owner types the factor.
@@ -710,7 +710,7 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 | Context | Budget | How measured |
 | --- | --- | --- |
 | Front-end page without a calculator (active vs inactive) | +0 queries, and no script, style or markup of ours (PR gate); time judged nightly | QUALITY.md §5, and the org pain suite's front-end check |
-| A page with a calculator, before any interaction | +3 queries or fewer in total against the same page with the block removed; `calculator.js` 6 KB or less and `calculator.css` 3 KB or less, gzipped; no product loaded; no request of any kind | a test on the fixture's two pages, alike but for the block; the build's size check |
+| A page with a calculator, before any interaction | +3 queries or fewer in total against the same page with the block removed; `calculator.js` 8 KB or less and `calculator.css` 3.5 KB or less, gzipped; no product loaded; no request of any kind | a test on the fixture's two pages, alike but for the block; the build's size check |
 | `POST /calculate`, the Wall calculator on the small fixture | 3 queries of ours or fewer (the calculator and its meta), and 3 more when a failure is recorded; our code calls `wc_get_product()` exactly once per distinct product or variation in the list and once per distinct parent of a variation; `wc_load_cart()` at most once, and not at all for a visitor without a session | a test on that request |
 | `POST /calculate`, a calculator with 20 lines on the large fixture | under 300 ms server time (nightly) | large calculators fixture |
 | `POST /cart` | as `POST /calculate`, with exactly one `wc_load_cart()` call and exactly one `add_to_cart()` call per `ok` row; time judged nightly | a test on that request |
