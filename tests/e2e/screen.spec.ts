@@ -67,3 +67,21 @@ test.describe( 'The screen, without JavaScript', () => {
 		await expect( page.locator( '[data-perfqty-notice]' ).first() ).toHaveClass( /notice-success/ );
 	} );
 } );
+
+test.describe( 'The screen at 390 px', () => {
+	test.beforeAll( async () => {
+		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ], { stdio: 'inherit' } );
+	} );
+
+	test( 'the status, problems and shortcode are reachable from the row', async ( { page } ) => {
+		await page.setViewportSize( { width: 390, height: 800 } );
+		await page.goto( SCREEN );
+		const row = page.locator( 'tbody tr', { hasText: 'Draft calculator' } ).first();
+		await expect( row.locator( 'code' ) ).toBeHidden();
+		await row.locator( '.toggle-row' ).click();
+		await expect( row.locator( 'code' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-status' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-problems' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-shortcode' ) ).toHaveAttribute( 'data-colname', 'Shortcode' );
+	} );
+} );

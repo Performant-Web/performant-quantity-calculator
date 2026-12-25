@@ -110,8 +110,8 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->html();
 		$this->assertSame( 3, substr_count( $html, '<tr><td' ) );
 		$this->assertStringContainsString( '[performant_quantity_calculator id="' . $this->ids['wall'] . '"]', $html );
-		$this->assertSame( 2, substr_count( $html, '<td>Live</td>' ) );
-		$this->assertSame( 1, substr_count( $html, '<td>Draft</td>' ) );
+		$this->assertSame( 2, substr_count( $html, '>Live</td>' ) );
+		$this->assertSame( 1, substr_count( $html, '>Draft</td>' ) );
 		$this->assertStringContainsString( 'Add calculator', $html );
 		$this->assertStringNotContainsString( 'disabled', $html );
 	}
@@ -125,7 +125,7 @@ class ScreenTest extends WP_UnitTestCase {
 	public function test_a_published_calculator_with_a_draft_shows_changes_not_live() {
 		$this->fixture();
 		update_post_meta( $this->ids['wall'], CalculatorType::META_DRAFT, '{"x":1}' );
-		$this->assertStringContainsString( '<td>Changes not live</td>', $this->html() );
+		$this->assertStringContainsString( '>Changes not live</td>', $this->html() );
 	}
 
 	public function test_trash_then_restore_then_delete() {
