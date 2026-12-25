@@ -174,4 +174,66 @@ class CalculationTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	/**
+	 * The Floor calculator (SPEC §12) with Trim's formula replaced when given.
+	 *
+	 * @param string $trim Trim's formula.
+	 * @return array<string, mixed>
+	 */
+	private function floor( string $trim = '(length + width) * 2 / 3' ): array {
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$def   = \Performant\QuantityCalculator\Definition::load( $floor['calculator'] );
+		$this->assertIsArray( $def );
+		$def['lines'][2]['formula'] = $trim;
+		return $def;
+	}
+
+	/**
+	 * Run the Floor with a layout.
+	 *
+	 * @param array<string, mixed> $def    Definition.
+	 * @param string               $layout Option key.
+	 * @return array<string, mixed>
+	 */
+	private function floor_run( array $def, string $layout ): array {
+		$typed  = array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => $layout,
+		);
+		$parsed = \Performant\QuantityCalculator\Inputs::parse( $def['inputs'], $typed );
+		$this->assertTrue( $parsed['ok'] );
+		return Calculation::run( $def, $parsed['values'], $parsed['choices'] );
+	}
+
+	public function test_floor_straight_hides_trim() {
+		$run = $this->floor_run( $this->floor(), 'straight' );
+		$this->assertSame( array( 38, 2 ), wp_list_pluck( $run['rows'], 'quantity' ) );
+		$this->assertSame( 'Layout: Straight = 1; 10.5 × 13.1234 × 1 ÷ 4 = 34.4488; + 10% waste = 37.8937; rounded up to 38', $run['rows'][0]['working'] );
+	}
+
+	public function test_floor_diagonal_shows_trim() {
+		$run = $this->floor_run( $this->floor(), 'diagonal' );
+		$this->assertSame( array( 44, 2, 16 ), wp_list_pluck( $run['rows'], 'quantity' ) );
+		$this->assertSame( '(10.5 + 13.1234) × 2 ÷ 3 = 15.7489; rounded up to 16', $run['rows'][2]['working'] );
+		$this->assertSame( 3, $run['rows'][2]['line'] );
+	}
+
+	public function test_a_hidden_line_cannot_fail() {
+		$def = $this->floor( 'length / (width - width)' );
+		$this->assertTrue( $this->floor_run( $def, 'straight' )['ok'] );
+		$run = $this->floor_run( $def, 'diagonal' );
+		$this->assertFalse( $run['ok'] );
+		$this->assertSame( 'division_by_zero', $run['code'] );
+		$this->assertSame( 3, $run['line'] );
+	}
+
+	public function test_every_line_hidden_gives_no_rows() {
+		$def = $this->floor();
+		unset( $def['lines'][0], $def['lines'][1] );
+		$run = $this->floor_run( $def, 'straight' );
+		$this->assertTrue( $run['ok'] );
+		$this->assertSame( array(), $run['rows'] );
+	}
 }

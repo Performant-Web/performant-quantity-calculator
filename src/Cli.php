@@ -144,7 +144,7 @@ final class Cli {
 			}
 			return self::refuse( implode( "\n", $lines ) );
 		}
-		$result = Calculation::run( $definition, $parsed['values'] );
+		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array() );
 		if ( empty( $result['ok'] ) ) {
 			/* translators: 1: what went wrong, 2: the line's number. */
 			$text = sprintf( __( '%1$s In line %2$d.', 'performant-quantity-calculator-for-woocommerce' ), Rest::formula_text( (string) $result['code'] ), (int) $result['line'] );

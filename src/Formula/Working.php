@@ -52,6 +52,69 @@ final class Working {
 	}
 
 	/**
+	 * Leading parts: for each choice input the formula uses, in input order, "<input>: <option> = <value>; " (F10).
+	 *
+	 * @param array<string, mixed>             $tree    Tree from Formula\Parser.
+	 * @param array<int, array<string, mixed>> $inputs  The definition's inputs.
+	 * @param array<string, string>            $choices Typed option key by input key.
+	 * @return string
+	 */
+	public static function leading( array $tree, array $inputs, array $choices ): string {
+		$used = self::keys( $tree );
+		$text = '';
+		foreach ( $inputs as $input ) {
+			$key = (string) $input['key'];
+			if ( 'choice' !== ( $input['type'] ?? '' ) || ! isset( $used[ $key ], $choices[ $key ] ) ) {
+				continue;
+			}
+			foreach ( (array) $input['options'] as $option ) {
+				if ( $option['key'] === $choices[ $key ] ) {
+					$text .= sprintf(
+						/* translators: 1: input label, 2: option label, 3: the option's value. */
+						__( '%1$s: %2$s = %3$s', self::DOMAIN ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralDomain
+						$input['label'],
+						$option['label'],
+						self::number( (float) $option['value'] )
+					) . '; ';
+				}
+			}
+		}
+		return $text;
+	}
+
+	/**
+	 * The input keys a tree uses, as array keys.
+	 *
+	 * @param array<string, mixed> $tree Tree from Formula\Parser.
+	 * @return array<string, true>
+	 */
+	private static function keys( array $tree ): array {
+		$found = array();
+		switch ( $tree['type'] ) {
+			case 'key':
+				$found[ $tree['name'] ] = true;
+				break;
+			case 'neg':
+				$found = self::keys( $tree['arg'] );
+				break;
+			case 'group':
+				$found = self::keys( $tree['inner'] );
+				break;
+			case 'op':
+				$found = self::keys( $tree['left'] ) + self::keys( $tree['right'] );
+				break;
+			case 'num':
+			case 'pi':
+				break;
+			default:
+				foreach ( $tree['args'] as $arg ) {
+					$found += self::keys( $arg );
+				}
+		}
+		return $found;
+	}
+
+	/**
 	 * The full working, parts joined with "; ".
 	 *
 	 * @param string     $expression From expression().
@@ -61,9 +124,10 @@ final class Working {
 	 * @param float      $t          The amount in whole units of the multiple (a whole number needs no rounding).
 	 * @param int        $multiple   Sold in multiples of this.
 	 * @param int        $quantity   The final quantity.
+	 * @param string     $leading    From leading(): parts before the formula, each ending in "; ".
 	 * @return string
 	 */
-	public static function text( string $expression, float $value, ?float $waste, float $amount, float $t, int $multiple, int $quantity ): string {
+	public static function text( string $expression, float $value, ?float $waste, float $amount, float $t, int $multiple, int $quantity, string $leading = '' ): string {
 		$parts = array( $expression . ' = ' . self::number( $value ) );
 		if ( null !== $waste ) {
 			/* translators: 1: waste percentage number, 2: the amount with waste added. */
@@ -76,7 +140,7 @@ final class Working {
 				/* translators: 1: the pack multiple, 2: the rounded-up quantity. */
 				: sprintf( __( 'rounded up to a multiple of %1$s = %2$s', self::DOMAIN ), self::number( (float) $multiple ), self::number( (float) $quantity ) ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralDomain
 		}
-		return implode( '; ', $parts );
+		return $leading . implode( '; ', $parts );
 	}
 
 	/**

@@ -101,7 +101,7 @@ final class Rest {
 			);
 		}
 
-		$result = Calculation::run( $definition, $parsed['values'] );
+		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array() );
 		if ( empty( $result['ok'] ) ) {
 			$code = (string) $result['code'];
 			return self::error(
@@ -210,7 +210,7 @@ final class Rest {
 				array( 'errors' => (object) ( $parsed['errors'] ?? array() ) )
 			);
 		}
-		$result = Calculation::run( $definition, $parsed['values'] );
+		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array() );
 		if ( empty( $result['ok'] ) ) {
 			$code = (string) $result['code'];
 			$line = (int) $result['line'];
@@ -277,7 +277,19 @@ final class Rest {
 	private static function form( array $definition, string $version ): array {
 		$fields = array();
 		foreach ( (array) $definition['inputs'] as $input ) {
-			$fields[] = array_intersect_key( (array) $input, array_flip( array( 'key', 'label', 'unit', 'help', 'default', 'min', 'max', 'whole' ) ) );
+			$field         = array_intersect_key( (array) $input, array_flip( array( 'key', 'label', 'unit', 'help', 'default', 'min', 'max', 'whole' ) ) );
+			$field['type'] = (string) ( $input['type'] ?? 'number' );
+			if ( 'choice' === $field['type'] ) {
+				// Keys and labels only: the values stay on the server (F10).
+				$field['options'] = array_map(
+					static fn( $o ): array => array(
+						'key'   => $o['key'],
+						'label' => $o['label'],
+					),
+					(array) $input['options']
+				);
+			}
+			$fields[] = $field;
 		}
 		return array(
 			'version' => $version,

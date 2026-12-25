@@ -28,16 +28,22 @@ final class Inputs {
 	 *
 	 * @param array<int, array<string, mixed>> $inputs A normalised definition's inputs (key, min, max, whole).
 	 * @param array<string, mixed>             $typed  The request's inputs object.
-	 * @return array{ok: bool, values?: array<string, float>, errors?: array<string, string>}
+	 * @return array{ok: bool, values?: array<string, float>, choices?: array<string, string>, errors?: array<string, string>}
 	 */
 	public static function parse( array $inputs, array $typed ): array {
-		$values = array();
-		$errors = array();
+		$values  = array();
+		$choices = array();
+		$errors  = array();
 		foreach ( $inputs as $input ) {
 			$key    = (string) $input['key'];
-			$result = self::read( $input, $typed[ $key ] ?? null );
+			$result = 'choice' === ( $input['type'] ?? 'number' )
+				? self::choice( $input, $typed[ $key ] ?? null )
+				: self::read( $input, $typed[ $key ] ?? null );
 			if ( is_string( $result ) ) {
 				$errors[ $key ] = $result;
+			} elseif ( is_array( $result ) ) {
+				$values[ $key ]  = $result['value'];
+				$choices[ $key ] = $result['key'];
 			} else {
 				$values[ $key ] = $result;
 			}
@@ -49,9 +55,30 @@ final class Inputs {
 			);
 		}
 		return array(
-			'ok'     => true,
-			'values' => $values,
+			'ok'      => true,
+			'values'  => $values,
+			'choices' => $choices,
 		);
+	}
+
+	/**
+	 * A choice: the typed option key and that option's value, or the message for the shopper (F10).
+	 *
+	 * @param array<string, mixed> $input One choice input of the definition.
+	 * @param mixed                $raw   The typed value, as sent.
+	 * @return array{key: string, value: float}|string
+	 */
+	private static function choice( array $input, mixed $raw ): array|string {
+		$text = is_string( $raw ) ? trim( $raw ) : null;
+		foreach ( (array) ( $input['options'] ?? array() ) as $option ) {
+			if ( null !== $text && (string) $option['key'] === $text ) {
+				return array(
+					'key'   => $text,
+					'value' => (float) $option['value'],
+				);
+			}
+		}
+		return __( 'Choose an option.', 'performant-quantity-calculator-for-woocommerce' );
 	}
 
 	/**

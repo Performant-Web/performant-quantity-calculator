@@ -79,4 +79,44 @@ class WorkingTest extends WP_UnitTestCase {
 		$this->assertSame( 'x = 5', Working::text( 'x', 5.0, null, 5.0, 5.0, 1, 5 ) );
 		$this->assertStringEndsWith( '; rounded up to a multiple of 12 = 72', Working::text( 'x', 61.7073, null, 61.7073, 5.14, 12, 72 ) );
 	}
+
+	public function test_leading_part_for_a_choice_the_formula_uses() {
+		$inputs  = array(
+			array(
+				'key'     => 'layout',
+				'label'   => 'Layout',
+				'type'    => 'choice',
+				'options' => array(
+					array(
+						'key'   => 'diagonal',
+						'label' => 'Diagonal',
+						'value' => 1.15,
+					),
+				),
+			),
+			array(
+				'key'   => 'length',
+				'label' => 'Length',
+			),
+		);
+		$used    = array(
+			'type'  => 'op',
+			'op'    => '*',
+			'left'  => array(
+				'type' => 'key',
+				'name' => 'length',
+			),
+			'right' => array(
+				'type' => 'key',
+				'name' => 'layout',
+			),
+		);
+		$unused  = array(
+			'type' => 'key',
+			'name' => 'length',
+		);
+		$choices = array( 'layout' => 'diagonal' );
+		$this->assertSame( 'Layout: Diagonal = 1.15; ', Working::leading( $used, $inputs, $choices ) );
+		$this->assertSame( '', Working::leading( $unused, $inputs, $choices ) );
+	}
 }

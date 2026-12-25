@@ -254,4 +254,46 @@ class InputsTest extends WP_UnitTestCase {
 		$this->assertFalse( $r['ok'] );
 		$this->assertSame( array( 'length', 'height', 'openings', 'corners' ), array_keys( $r['errors'] ) );
 	}
+
+	/**
+	 * A choice input.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function choice_inputs(): array {
+		return array(
+			array(
+				'key'     => 'layout',
+				'type'    => 'choice',
+				'options' => array(
+					array(
+						'key'   => 'none',
+						'label' => 'None',
+						'value' => 0.0,
+					),
+					array(
+						'key'   => 'diagonal',
+						'label' => 'Diagonal',
+						'value' => 1.15,
+					),
+				),
+			),
+		);
+	}
+
+	public function test_a_choice_reads_an_option_key() {
+		$r = Inputs::parse( $this->choice_inputs(), array( 'layout' => 'none' ) );
+		$this->assertTrue( $r['ok'] );
+		$this->assertSame( array( 'layout' => 0.0 ), $r['values'] );
+		$this->assertSame( array( 'layout' => 'none' ), $r['choices'] );
+	}
+
+	public function test_a_choice_refuses_empty_and_unknown_keys() {
+		foreach ( array( '', 'nope', '1.15', null ) as $typed ) {
+			$r = Inputs::parse( $this->choice_inputs(), array( 'layout' => $typed ) );
+			$this->assertFalse( $r['ok'] );
+			$this->assertSame( 'Choose an option.', $r['errors']['layout'] );
+		}
+		$this->assertFalse( Inputs::parse( $this->choice_inputs(), array() )['ok'] );
+	}
 }

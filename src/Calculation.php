@@ -22,18 +22,23 @@ final class Calculation {
 	/**
 	 * Run a calculator's lines over the parsed values.
 	 *
-	 * @param array<string, mixed> $definition A normalised definition (Definition::check()).
-	 * @param array<string, float> $values     Input values by key, from Inputs::parse().
+	 * @param array<string, mixed>  $definition A normalised definition (Definition::check()).
+	 * @param array<string, float>  $values     Input values by key, from Inputs::parse().
+	 * @param array<string, string> $choices    Typed option key of each choice input, from Inputs::parse().
 	 * @return array<string, mixed> ok and rows, or ok, code and line (the first failing line, 1-based).
 	 */
-	public static function run( array $definition, array $values ): array {
+	public static function run( array $definition, array $values, array $choices = array() ): array {
 		$waste = (float) ( $definition['waste'] ?? 0 );
 		$keys  = array_map( 'strval', array_keys( $values ) );
 		$rows  = array();
 		$lines = array_slice( array_values( $definition['lines'] ?? array() ), 0, Definition::MAX_LINES );
 
 		foreach ( $lines as $i => $line ) {
-			$result = self::line( $line, $i + 1, $waste, $values, $keys );
+			// Step 0: a hidden line gives no row and its formula is not run (F10).
+			if ( ! Conditions::shown( (array) $line, $choices ) ) {
+				continue;
+			}
+			$result = self::line( $line, $i + 1, $waste, $values, $keys, self::leading( $definition, $choices ) );
 			if ( isset( $result['code'] ) ) {
 				return array(
 					'ok'   => false,
@@ -59,9 +64,10 @@ final class Calculation {
 	 * @param float                $waste  The calculator's waste percent.
 	 * @param array<string, float> $values Input values.
 	 * @param string[]             $keys   Input keys.
+	 * @param callable             $lead   Gives the working's leading part for a formula's tree.
 	 * @return array{row?: array<string, mixed>, code?: string} Empty when the line gives no row.
 	 */
-	private static function line( array $line, int $number, float $waste, array $values, array $keys ): array {
+	private static function line( array $line, int $number, float $waste, array $values, array $keys, callable $lead ): array {
 		$parsed = Parser::parse( (string) ( $line['formula'] ?? '' ), $keys );
 		if ( empty( $parsed['ok'] ) ) {
 			return array( 'code' => (string) $parsed['code'] );
@@ -95,8 +101,19 @@ final class Calculation {
 				'value'      => $value,
 				'amount'     => $amount,
 				'quantity'   => $quantity,
-				'working'    => Working::text( Working::expression( $parsed['tree'], $values ), $value, $added, $amount, $t, $multiple, $quantity ),
+				'working'    => Working::text( Working::expression( $parsed['tree'], $values ), $value, $added, $amount, $t, $multiple, $quantity, $lead( $parsed['tree'] ) ),
 			),
 		);
+	}
+
+	/**
+	 * A function from a formula's tree to the working's leading part (F10).
+	 *
+	 * @param array<string, mixed>  $definition A normalised definition.
+	 * @param array<string, string> $choices    Typed option keys.
+	 */
+	private static function leading( array $definition, array $choices ): callable {
+		$inputs = (array) ( $definition['inputs'] ?? array() );
+		return static fn( array $tree ): string => Working::leading( $tree, $inputs, $choices );
 	}
 }
