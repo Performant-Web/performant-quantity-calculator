@@ -201,16 +201,17 @@ final class ScreenView {
 			return;
 		}
 		$heads = array(
-			__( 'Name', 'performant-quantity-calculator-for-woocommerce' ),
-			__( 'Status', 'performant-quantity-calculator-for-woocommerce' ),
-			__( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ),
-			__( 'Lines', 'performant-quantity-calculator-for-woocommerce' ),
-			__( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ),
-			__( 'Problems', 'performant-quantity-calculator-for-woocommerce' ),
+			'name'      => __( 'Name', 'performant-quantity-calculator-for-woocommerce' ),
+			'status'    => __( 'Status', 'performant-quantity-calculator-for-woocommerce' ),
+			'inputs'    => __( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ),
+			'lines'     => __( 'Lines', 'performant-quantity-calculator-for-woocommerce' ),
+			'shortcode' => __( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ),
+			'problems'  => __( 'Problems', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 		echo '<table class="wp-list-table widefat fixed striped"><thead><tr>';
-		foreach ( $heads as $head ) {
-			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		foreach ( $heads as $key => $head ) {
+			$class = 'name' === $key ? 'column-primary column-name' : 'column-' . $key;
+			echo '<th scope="col" class="' . esc_attr( $class ) . '">' . esc_html( $head ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $posts as $post ) {
@@ -229,18 +230,20 @@ final class ScreenView {
 		$definition = Definition::load( $post->ID ) ?? array();
 		$problems   = count( Problems::get( $post->ID ) );
 		$name       = '' === $post->post_title ? (string) $post->ID : $post->post_title;
-		echo '<tr><td class="column-primary">';
+		// WordPress's narrow-screen pattern: data-colname labels each cell, and the toggle opens the hidden ones.
+		echo '<tr><td class="column-primary column-name" data-colname="' . esc_attr__( 'Name', 'performant-quantity-calculator-for-woocommerce' ) . '">';
 		if ( $trash ) {
 			echo '<strong>' . esc_html( $name ) . '</strong>';
 		} else {
 			echo '<strong><a href="' . esc_url( (string) get_edit_post_link( $post->ID, 'raw' ) ) . '">' . esc_html( $name ) . '</a></strong>';
 		}
-		echo '<div class="row-actions">' . self::actions( $post, $trash ) . '</div></td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
-		echo '<td>' . esc_html( $trash ? __( 'In the trash', 'performant-quantity-calculator-for-woocommerce' ) : self::status_of( $post ) ) . '</td>';
-		echo '<td>' . (int) count( (array) ( $definition['inputs'] ?? array() ) ) . '</td>';
-		echo '<td>' . (int) count( (array) ( $definition['lines'] ?? array() ) ) . '</td>';
-		echo '<td><code>[performant_quantity_calculator id="' . (int) $post->ID . '"]</code></td>';
-		echo '<td>' . ( $problems > 0 ? (int) $problems : '&mdash;' ) . '</td></tr>';
+		echo '<div class="row-actions">' . self::actions( $post, $trash ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		echo '<button type="button" class="toggle-row"><span class="screen-reader-text">' . esc_html__( 'Show more details', 'performant-quantity-calculator-for-woocommerce' ) . '</span></button></td>';
+		echo '<td class="column-status" data-colname="' . esc_attr__( 'Status', 'performant-quantity-calculator-for-woocommerce' ) . '">' . esc_html( $trash ? __( 'In the trash', 'performant-quantity-calculator-for-woocommerce' ) : self::status_of( $post ) ) . '</td>';
+		echo '<td class="column-inputs" data-colname="' . esc_attr__( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ) . '">' . (int) count( (array) ( $definition['inputs'] ?? array() ) ) . '</td>';
+		echo '<td class="column-lines" data-colname="' . esc_attr__( 'Lines', 'performant-quantity-calculator-for-woocommerce' ) . '">' . (int) count( (array) ( $definition['lines'] ?? array() ) ) . '</td>';
+		echo '<td class="column-shortcode" data-colname="' . esc_attr__( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ) . '"><code>[performant_quantity_calculator id="' . (int) $post->ID . '"]</code></td>';
+		echo '<td class="column-problems" data-colname="' . esc_attr__( 'Problems', 'performant-quantity-calculator-for-woocommerce' ) . '">' . ( $problems > 0 ? (int) $problems : '&mdash;' ) . '</td></tr>';
 	}
 
 	/**
