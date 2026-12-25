@@ -83,12 +83,16 @@ final class ScreenView {
 			'deleted'       => __( 'Calculator deleted.', 'performant-quantity-calculator-for-woocommerce' ),
 			'keep'          => __( 'Saved.', 'performant-quantity-calculator-for-woocommerce' ),
 			'cap'           => CalculatorType::cap_message(),
+			'gone'          => __( 'That calculator is not there any more.', 'performant-quantity-calculator-for-woocommerce' ),
+			'no_definition' => __( "That calculator can't be copied until it has a valid definition.", 'performant-quantity-calculator-for-woocommerce' ),
 			'check_started' => __( 'Product check started. Reload this page to see the result.', 'performant-quantity-calculator-for-woocommerce' ),
 			'check_running' => __( 'A check is already running.', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 		if ( isset( $text[ $result ] ) ) {
 			$class = array(
 				'cap'           => 'notice-warning',
+				'gone'          => 'notice-warning',
+				'no_definition' => 'notice-warning',
 				'check_started' => 'notice-info',
 				'check_running' => 'notice-info',
 			);
@@ -237,7 +241,7 @@ final class ScreenView {
 		} else {
 			echo '<strong><a href="' . esc_url( (string) get_edit_post_link( $post->ID, 'raw' ) ) . '">' . esc_html( $name ) . '</a></strong>';
 		}
-		echo '<div class="row-actions">' . self::actions( $post, $trash ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		echo '<div class="row-actions">' . RowActions::html( $post, $trash ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
 		echo '<button type="button" class="toggle-row"><span class="screen-reader-text">' . esc_html__( 'Show more details', 'performant-quantity-calculator-for-woocommerce' ) . '</span></button></td>';
 		echo '<td class="column-status" data-colname="' . esc_attr__( 'Status', 'performant-quantity-calculator-for-woocommerce' ) . '">' . esc_html( $trash ? __( 'In the trash', 'performant-quantity-calculator-for-woocommerce' ) : self::status_of( $post ) ) . '</td>';
 		echo '<td class="column-inputs" data-colname="' . esc_attr__( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ) . '">' . (int) count( (array) ( $definition['inputs'] ?? array() ) ) . '</td>';
@@ -258,27 +262,6 @@ final class ScreenView {
 		return '' === (string) get_post_meta( $post->ID, CalculatorType::META_DRAFT, true )
 			? __( 'Live', 'performant-quantity-calculator-for-woocommerce' )
 			: __( 'Changes not live', 'performant-quantity-calculator-for-woocommerce' );
-	}
-
-	/**
-	 * The row's links, already escaped.
-	 *
-	 * @param WP_Post $post  The calculator.
-	 * @param bool    $trash Whether this is the trash view.
-	 */
-	private static function actions( WP_Post $post, bool $trash ): string {
-		$extra = $trash ? array( 'view' => 'trash' ) : array();
-		$link  = function ( string $action, string $label ) use ( $post, $extra ): string {
-			$url = wp_nonce_url( Screen::url( array_merge( array( 'perfqty_action' => $action, 'id' => $post->ID ), $extra ) ), 'perfqty_' . $action . '_' . $post->ID ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
-			return sprintf( '<span class="%s"><a href="%s">%s</a></span>', esc_attr( $action ), esc_url( $url ), esc_html( $label ) );
-		};
-		$parts = $trash
-			? array( $link( 'restore', __( 'Restore', 'performant-quantity-calculator-for-woocommerce' ) ), $link( 'delete', __( 'Delete permanently', 'performant-quantity-calculator-for-woocommerce' ) ) )
-			: array(
-				sprintf( '<span class="edit"><a href="%s">%s</a></span>', esc_url( (string) get_edit_post_link( $post->ID, 'raw' ) ), esc_html__( 'Edit', 'performant-quantity-calculator-for-woocommerce' ) ),
-				$link( 'trash', __( 'Trash', 'performant-quantity-calculator-for-woocommerce' ) ),
-			);
-		return implode( ' | ', $parts );
 	}
 
 	/**

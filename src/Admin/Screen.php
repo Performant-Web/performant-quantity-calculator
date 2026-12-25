@@ -84,6 +84,8 @@ final class Screen {
 			self::check_now();
 		} elseif ( 'keep_data' === $action ) {
 			self::keep_data();
+		} elseif ( 'copy' === $action && $id > 0 ) {
+			self::copy( $id, $post );
 		} elseif ( null !== $post && 'trash' === $action ) {
 			self::trash( $post );
 		} elseif ( null !== $post && 'restore' === $action ) {
@@ -108,6 +110,22 @@ final class Screen {
 		if ( ! $ok ) {
 			wp_die( esc_html__( 'The link has expired or you are not allowed to do this.', 'performant-quantity-calculator-for-woocommerce' ), '', array( 'response' => 403 ) );
 		}
+	}
+
+	/**
+	 * Copy a calculator as a draft and open the copy; or say why not.
+	 *
+	 * @param int          $id   The id asked for.
+	 * @param WP_Post|null $post The calculator, when it exists.
+	 */
+	private static function copy( int $id, ?WP_Post $post ): void {
+		check_admin_referer( 'perfqty_copy_' . $id ); // WordPress's own expired-link page.
+		$made = Duplicator::copy( $post );
+		if ( 'copied' === $made['result'] ) {
+			wp_safe_redirect( admin_url( 'post.php?post=' . $made['id'] . '&action=edit' ) );
+			exit;
+		}
+		self::done( $made['result'] );
 	}
 
 	/**

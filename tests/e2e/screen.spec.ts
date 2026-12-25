@@ -55,6 +55,13 @@ test.describe( 'The screen, without JavaScript', () => {
 		expect( execFileSync( 'wp', [ 'option', 'get', 'perfqty_keep_data' ] ).toString().trim() ).toBe( '1' );
 	} );
 
+	test( 'Copy lands on the copy\'s edit screen', async ( { page } ) => {
+		await page.goto( SCREEN );
+		await page.locator( 'tr', { hasText: 'States' } ).first().getByRole( 'link', { name: 'Copy', exact: true } ).click();
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+		await expect( page.locator( '#title' ) ).toHaveValue( 'Copy of States' );
+	} );
+
 	test( 'Check now queues a run and the screen shows it done after the job ran', async ( { page } ) => {
 		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ] );
 		await page.goto( SCREEN );
