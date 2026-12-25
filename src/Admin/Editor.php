@@ -82,6 +82,7 @@ final class Editor {
 				'inputs' => Definition::MAX_INPUTS,
 				'lines'  => Definition::MAX_LINES,
 			),
+			'choice'   => EditorChoice::script_settings(),
 			'blank'    => array(
 				'inputs' => EditorForm::BLANK_INPUT,
 				'lines'  => EditorForm::BLANK_LINE,
@@ -135,8 +136,8 @@ final class Editor {
 		return array(
 			'waste'  => self::scalar( $post['waste'] ?? '' ),
 			'note'   => self::scalar( $post['note'] ?? '' ),
-			'inputs' => self::rows( $post['inputs'] ?? array(), EditorForm::BLANK_INPUT ),
-			'lines'  => self::rows( $post['lines'] ?? array(), EditorForm::BLANK_LINE ),
+			'inputs' => self::rows( $post['inputs'] ?? array(), EditorForm::BLANK_INPUT, 'inputs' ),
+			'lines'  => self::rows( $post['lines'] ?? array(), EditorForm::BLANK_LINE, 'lines' ),
 		);
 	}
 
@@ -145,9 +146,10 @@ final class Editor {
 	 *
 	 * @param mixed                $rows  Posted rows.
 	 * @param array<string,string> $blank A blank row.
-	 * @return array<int, array<string, string>>
+	 * @param string               $group `inputs` or `lines`: a choice input's options and a line's condition come with it.
+	 * @return array<int, array<string, mixed>>
 	 */
-	private static function rows( $rows, array $blank ): array {
+	private static function rows( $rows, array $blank, string $group ): array {
 		$out = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$row  = is_array( $row ) ? $row : array();
@@ -155,8 +157,14 @@ final class Editor {
 			foreach ( $blank as $field => $unused ) {
 				$item[ $field ] = self::scalar( $row[ $field ] ?? '' );
 			}
-			if ( $item !== $blank ) {
-				$out[] = $item;
+			$extra = array();
+			if ( 'inputs' === $group && 'choice' === $item['type'] ) {
+				$extra['options'] = EditorChoice::posted_options( $row );
+			} elseif ( 'lines' === $group && array() !== EditorChoice::posted_show_if( $row ) ) {
+				$extra['show_if'] = EditorChoice::posted_show_if( $row );
+			}
+			if ( $item !== $blank || array() !== $extra ) {
+				$out[] = $item + $extra;
 			}
 		}
 		return $out;

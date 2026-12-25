@@ -8,12 +8,14 @@
 namespace Performant\QuantityCalculator\Tests\Admin;
 
 use Performant\QuantityCalculator\Admin\Editor;
+use Performant\QuantityCalculator\Admin\EditorChoice;
 use Performant\QuantityCalculator\Admin\EditorForm;
 use Performant\QuantityCalculator\Calculation;
 use Performant\QuantityCalculator\CalculatorType;
 use Performant\QuantityCalculator\Definition;
 use Performant\QuantityCalculator\Problems;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
 use RuntimeException;
 use WP_UnitTestCase;
 
@@ -379,5 +381,148 @@ class EditorTest extends WP_UnitTestCase {
 		Editor::save( $id );
 		$this->assertSame( $stored, get_post_meta( $id, CalculatorType::META_DEFINITION, true ) );
 		$this->assertFalse( metadata_exists( 'post', $id, CalculatorType::META_DRAFT ) );
+	}
+
+	/**
+	 * The Floor calculator as the form posts it: every value text, a choice's options and a line's condition nested.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function floor_form(): array {
+		$floor = CalculatorsV02Fixture::floor();
+		$d     = (array) Definition::load( $floor['calculator'] );
+		$text  = static function ( $row ) use ( &$text ) {
+			if ( is_array( $row ) ) {
+				return array_map( $text, $row );
+			}
+			return is_bool( $row ) ? ( $row ? '1' : '0' ) : (string) $row;
+		};
+		return array(
+			'waste'  => (string) $d['waste'],
+			'note'   => (string) $d['note'],
+			'inputs' => $text( $d['inputs'] ),
+			'lines'  => $text( $d['lines'] ),
+		);
+	}
+
+	public function test_the_floor_form_is_saved_as_the_server_rules_store_it() {
+		$form = $this->floor_form();
+		$id   = $this->new_calculator();
+		$this->submit( $id, $form );
+
+		$ids    = get_posts(
+			array(
+				'post_type' => CalculatorType::POST_TYPE,
+				'title'     => 'Floor',
+				'fields'    => 'ids',
+			)
+		);
+		$floor  = (array) Definition::load( (int) $ids[0] );
+		$stored = (array) Definition::load( $id );
+		$this->assertFalse( metadata_exists( 'post', $id, CalculatorType::META_DRAFT ) );
+		$this->assertSame( 'choice', $stored['inputs'][2]['type'] );
+		$this->assertSame( 'straight', $stored['inputs'][2]['default'] );
+		$this->assertSame( array( 'straight', 'diagonal' ), array_column( $stored['inputs'][2]['options'], 'key' ) );
+		$this->assertSame( 1.15, $stored['inputs'][2]['options'][1]['value'] );
+		$this->assertSame( array( 'diagonal' ), $stored['lines'][2]['show_if']['is'] );
+		$this->assertSame( $floor['inputs'], $stored['inputs'] );
+		$this->assertSame( $floor['lines'], $stored['lines'] );
+	}
+
+	public function test_the_blank_rows_of_the_form_change_nothing() {
+		$form                         = $this->floor_form();
+		$form['inputs'][]             = array_merge( EditorForm::BLANK_INPUT, array( 'options' => array( EditorChoice::BLANK_OPTION ) ) );
+		$form['lines'][]              = array_merge( EditorForm::BLANK_LINE, array( 'show_if' => array( 'input' => '' ) ) );
+		$form['inputs'][0]['options'] = array( EditorChoice::BLANK_OPTION );
+		$id                           = $this->new_calculator();
+		$this->submit( $id, $form );
+		$this->assertCount( 3, (array) Definition::load( $id )['inputs'] );
+		$this->assertCount( 3, (array) Definition::load( $id )['lines'] );
+	}
+
+	/**
+	 * Each F10 error: the changes to the Floor form (path to value), the id of the field and the text.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+	 */
+	public static function f10_errors(): array {
+		$straight = array(
+			'key'   => 'straight',
+			'label' => 'Straight',
+			'value' => '1',
+		);
+		return array(
+			'type'          => array( array( 'inputs.2.type' => 'weird' ), 'inputs-2-type', 'Choose a type.' ),
+			'one option'    => array(
+				array(
+					'inputs.2.options'   => array( $straight ),
+					'inputs.2.default'   => '',
+					'lines.2.show_if.is' => array( 'straight' ),
+				),
+				'inputs-2-options',
+				'Add at least two options.',
+			),
+			'option key'    => array( array( 'inputs.2.options.0.key' => 'Bad Key' ), 'inputs-2-options-0-key', 'Use a lower-case letter, then letters, digits or underscores, 20 at most.' ),
+			'duplicate key' => array( array( 'inputs.2.options.1.key' => 'straight' ), 'inputs-2-options-1-key', 'Two options use the key "straight".' ),
+			'option label'  => array( array( 'inputs.2.options.0.label' => '' ), 'inputs-2-options-0-label', 'Enter a label.' ),
+			'option value'  => array( array( 'inputs.2.options.1.value' => 'abc' ), 'inputs-2-options-1-value', 'Enter a number for this option.' ),
+			'default'       => array( array( 'inputs.2.default' => 'nope' ), 'inputs-2-default-choice', 'Choose one of the options as the default.' ),
+			'not a choice'  => array( array( 'lines.2.show_if.input' => 'length' ), 'lines-2-show_if-input', 'Choose a choice input for this condition.' ),
+			'no answer'     => array( array( 'lines.2.show_if.is' => array() ), 'lines-2-show_if-input', "Choose at least one of the input's options." ),
+		);
+	}
+
+	/**
+	 * Set a value in the form at a dotted path.
+	 *
+	 * @param array<string, mixed> $form  The form.
+	 * @param string               $path  Dotted path.
+	 * @param mixed                $value The value.
+	 */
+	private function set_at( array &$form, string $path, $value ): void {
+		$node = &$form;
+		foreach ( explode( '.', $path ) as $step ) {
+			$node = &$node[ $step ];
+		}
+		$node = $value;
+	}
+
+	/**
+	 * Each F10 error is beside its field and the draft keeps what was typed.
+	 *
+	 * @dataProvider f10_errors
+	 *
+	 * @param array<string, mixed> $changes Changes to the Floor form.
+	 * @param string               $field   Id suffix of the field (and of its error).
+	 * @param string               $text    The error text.
+	 */
+	public function test_each_f10_error_is_beside_its_field_and_the_draft_keeps_the_typing( $changes, $field, $text ) {
+		$form = $this->floor_form();
+		foreach ( $changes as $path => $value ) {
+			$this->set_at( $form, $path, $value );
+		}
+		$id = $this->new_calculator();
+		$this->submit( $id, $form );
+
+		$this->assertNull( Definition::load( $id ) );
+		$draft = json_decode( (string) get_post_meta( $id, CalculatorType::META_DRAFT, true ), true );
+		if ( 'choice' === $form['inputs'][2]['type'] ) {
+			$this->assertSame( $form['inputs'][2]['options'], $draft['inputs'][2]['options'] );
+		}
+		$this->assertSame( $form['lines'][2]['show_if'], $draft['lines'][2]['show_if'] ?? null );
+		$html = $this->box( $id );
+		if ( 'inputs-2-options' !== $field ) { // The options table as a whole has no field of its own.
+			$this->assertMatchesRegularExpression( '/id="perfqty-f-' . $field . '"[^>]*aria-describedby="perfqty-err-' . $field . '"/', $html );
+		}
+		$this->assertMatchesRegularExpression( '/<p class="error-message" id="perfqty-err-' . $field . '">' . preg_quote( esc_html( $text ), '/' ) . '<\/p>/', $html );
+	}
+
+	public function test_the_form_draws_the_options_and_the_condition_of_the_floor_calculator() {
+		$html = $this->box( (int) CalculatorsV02Fixture::floor()['calculator'] );
+		$this->assertStringContainsString( 'name="perfqty[inputs][2][type]"', $html );
+		$this->assertStringContainsString( '<option value="choice" selected', $html );
+		$this->assertStringContainsString( 'name="perfqty[inputs][2][options][1][value]"', $html );
+		$this->assertStringContainsString( 'name="perfqty[lines][2][show_if][input]"', $html );
+		$this->assertMatchesRegularExpression( '/name="perfqty\[lines\]\[2\]\[show_if\]\[is\]\[\]" value="diagonal" checked/', $html );
 	}
 }

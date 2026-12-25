@@ -17,7 +17,7 @@ final class InputRules {
 
 	private const BOUND = 1000000000;
 
-	private const MAX_OPTIONS = 20;
+	public const MAX_OPTIONS = 20;
 
 	/**
 	 * Check the inputs; fills $keys with those whose key passed its own rule and $choices with the
