@@ -41,6 +41,12 @@ class WC_Product {
 	public function is_sold_individually(): bool {
 		return false;
 	}
+	public function get_regular_price(): string {
+		return '';
+	}
+	public function is_on_sale(): bool {
+		return false;
+	}
 	public function is_purchasable(): bool {
 		return true;
 	}

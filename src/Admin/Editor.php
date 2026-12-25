@@ -111,13 +111,16 @@ final class Editor {
 				'unreachable' => __( 'The test could not reach the server. Try again.', 'performant-quantity-calculator-for-woocommerce' ),
 			),
 			'list'     => array(
-				'item'      => __( 'Item', 'performant-quantity-calculator-for-woocommerce' ),
-				'quantity'  => __( 'Quantity', 'performant-quantity-calculator-for-woocommerce' ),
-				'price'     => __( 'Price', 'performant-quantity-calculator-for-woocommerce' ),
-				'total'     => __( 'Total', 'performant-quantity-calculator-for-woocommerce' ),
-				'estimated' => __( 'Estimated total:', 'performant-quantity-calculator-for-woocommerce' ),
-				'delivery'  => __( 'Delivery, discounts and final taxes are worked out in the cart.', 'performant-quantity-calculator-for-woocommerce' ),
-				'nothing'   => __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ),
+				'item'         => __( 'Item', 'performant-quantity-calculator-for-woocommerce' ),
+				'quantity'     => __( 'Quantity', 'performant-quantity-calculator-for-woocommerce' ),
+				'price'        => __( 'Price', 'performant-quantity-calculator-for-woocommerce' ),
+				'total'        => __( 'Total', 'performant-quantity-calculator-for-woocommerce' ),
+				'regularTotal' => __( 'Regular total:', 'performant-quantity-calculator-for-woocommerce' ),
+				/* translators: %s: the amount saved on sale items. */
+				'save'         => __( 'You save %s.', 'performant-quantity-calculator-for-woocommerce' ),
+				'estimated'    => __( 'Estimated total:', 'performant-quantity-calculator-for-woocommerce' ),
+				'delivery'     => __( 'Delivery, discounts and final taxes are worked out in the cart.', 'performant-quantity-calculator-for-woocommerce' ),
+				'nothing'      => __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ),
 			),
 		);
 	}

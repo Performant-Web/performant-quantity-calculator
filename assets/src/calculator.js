@@ -13,6 +13,8 @@ function perfqtyListLabels( labels ) {
 		price: labels.price,
 		total: labels.total,
 		nothing: labels.nothing,
+		regularTotal: labels.regularTotal,
+		save: labels.save,
 		estimated: parts[ 0 ].trim(),
 		delivery: ( parts[ 1 ] || '' ).replace( /^\.\s*/, '' ),
 	};

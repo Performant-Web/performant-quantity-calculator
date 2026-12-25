@@ -52,6 +52,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 // The calculators fixture (SPEC §12); dev-only, so not in the autoloader.
 require_once dirname( __DIR__ ) . '/fixtures/calculators/CalculatorsFixture.php';
+require_once dirname( __DIR__ ) . '/fixtures/calculators-v02/CalculatorsV02Fixture.php';
 
 // Test doubles that extend WooCommerce classes; only when WooCommerce is loaded.
 if ( class_exists( 'WC_Cart' ) ) {

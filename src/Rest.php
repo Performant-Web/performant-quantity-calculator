@@ -297,11 +297,12 @@ final class Rest {
 		$rows     = $check->rows( $calc_rows );
 		$response = new WP_REST_Response(
 			array(
-				'version'    => $version,
-				'rows'       => $rows,
-				'addable'    => $check->addable( $rows ),
-				'total_html' => $check->total_html( $rows ),
-				'note'       => $note,
+				'version'     => $version,
+				'rows'        => $rows,
+				'addable'     => $check->addable( $rows ),
+				'total_html'  => $check->total_html( $rows ),
+				'saving_html' => $check->saving_html( $rows ),
+				'note'        => $note,
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );
