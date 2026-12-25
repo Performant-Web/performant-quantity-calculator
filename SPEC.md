@@ -612,7 +612,7 @@ The value is feet + inches ÷ 12. `10 ft 6 in`, `10'6"`, `10' 6.0"` and `10.5` a
 
 *The cart (F5).* After the rows, each ticked sample that is still `ok` goes through the same steps 1 to 3 as a row, with quantity 1, and appears in `added` or `not_added` (each entry gains `"sample": true`; the reason of a refusal is its state text, or WooCommerce's notice). `perfqty_added_to_cart` receives them in `$added`. The cart is never reduced (Must never 6). The 409 `perfqty_nothing_to_add` is answered when no row and no ticked sample is `ok`. Pressing the button again adds another sample until the limit per order holds.
 
-*The product check (F6)* also loads each line's sample product, and records an `unavailable` one as `{ "line": <n>, "code": "unavailable", "part": "sample" }`; the red line of the status header counts it. *Diagnostics (F7)* gain the number of lines that offer a sample. `wp performant-quantity calc` gains `--samples=<line>,…`: it prints the samples as further rows (columns as before), reads no orders, and so never reports `customer_limit`.
+*The product check (F6)* also loads each line's sample product, and records an `unavailable` one as `{ "line": <n>, "code": "unavailable", "part": "sample" }`; the red line of the status header counts it. *Diagnostics (F7)* gain the number of lines that offer a sample. `wp performant-quantity calc` gains `--samples=<line>,…`: it prints the samples as further rows (columns as before) and reads no orders.
 
 | State | Shown |
 | --- | --- |
@@ -731,7 +731,7 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 | Saving a calculator with samples | the v0.1 budget, plus one `wc_get_product()` call of ours per sample and per parent | a test on the save request |
 | Our screen with 50 calculators | unchanged: the Copy link adds no query | large calculators fixture |
 | `CheckJob` | unchanged: 10 calculators or 20 seconds per batch, with each line's sample product loaded in the same batch | job runner test |
-| Caps | 3 other units per input, 20 options per choice, 100 orders read per request, 20 ticked samples per request, in addition to §9's | the caps test at 50 calculators |
+| Caps | 3 other units per input, 20 options per choice, 20 ticked samples per request, in addition to §9's | the caps test at 50 calculators |
 
 ## 11. Compatibility
 
