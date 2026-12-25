@@ -302,6 +302,14 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'perfqtyEditor', (string) wp_scripts()->get_data( 'perfqty-editor', 'data' ) );
 	}
 
+	public function test_stylesheet_is_enqueued_on_the_calculator_edit_screen_only() {
+		wp_dequeue_style( 'perfqty-editor' );
+		$this->enqueue_on( 'dashboard', 0 );
+		$this->assertFalse( wp_style_is( 'perfqty-editor', 'enqueued' ) );
+		$this->enqueue_on( CalculatorType::POST_TYPE, $this->ids['calculators']['wall'] );
+		$this->assertTrue( wp_style_is( 'perfqty-editor', 'enqueued' ) );
+	}
+
 	public function test_script_is_not_enqueued_on_the_add_screen_at_the_cap() {
 		add_filter( 'perfqty_max_calculators', static fn() => 3 );
 		$auto = self::factory()->post->create(

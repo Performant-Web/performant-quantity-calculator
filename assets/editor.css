@@ -1,0 +1,98 @@
+/* The Calculator meta box on the edit screen (SPEC §8 F1). Loaded on our edit screens only. */
+#perfqty-calculator [data-perfqty-rows] {
+	table-layout: fixed;
+	inline-size: 100%;
+}
+
+#perfqty-calculator [data-perfqty-rows] td {
+	vertical-align: top;
+}
+
+#perfqty-calculator [data-perfqty-rows] :is(input[type="text"], textarea, select, .select2-container) {
+	inline-size: 100%;
+	max-inline-size: 100%;
+	box-sizing: border-box;
+	margin: 0;
+}
+
+#perfqty-calculator [data-perfqty-rows] textarea {
+	min-block-size: 0;
+}
+
+#perfqty-calculator [data-perfqty-rows] td:last-child .button {
+	margin-block: 0;
+	min-block-size: 26px;
+	padding-inline: 8px;
+	line-height: 24px;
+}
+
+/* The checkbox columns and the row-button column. */
+#perfqty-calculator [data-perfqty-rows="inputs"] :is(th, td):nth-child(6),
+#perfqty-calculator [data-perfqty-rows="lines"] :is(th, td):nth-child(4) {
+	inline-size: 6em;
+}
+
+#perfqty-calculator [data-perfqty-rows] :is(th, td):last-child:not(:first-child) {
+	inline-size: 16em;
+}
+
+@media screen and (max-width: 782px) {
+	#perfqty-calculator [data-perfqty-rows] {
+		display: block;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] thead {
+		display: none;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] :is(tbody, tr, td) {
+		display: block;
+		inline-size: auto;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] tr {
+		padding-block: 8px;
+		border-block-end: 1px solid #c3c4c7;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] td {
+		padding: 4px 10px;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] td .screen-reader-text {
+		position: static;
+		display: block;
+		clip-path: none;
+		block-size: auto;
+		inline-size: auto;
+		margin: 0 0 2px;
+		overflow: visible;
+		word-wrap: normal;
+		font-weight: 600;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] td input[type="checkbox"] + .screen-reader-text,
+	#perfqty-calculator [data-perfqty-rows] td label.screen-reader-text:has(+ input[type="hidden"]) {
+		display: inline-block;
+	}
+
+	#perfqty-calculator [data-perfqty-rows] td:last-child .button {
+		margin-inline-end: 4px;
+	}
+}
+
+/* Nothing in the box is wider than the box (the note's cols and the shortcode's size are fixed widths). */
+#perfqty-calculator :is(textarea, input[type="text"], input[type="number"], select) {
+	max-inline-size: 100%;
+	box-sizing: border-box;
+}
+
+#perfqty-calculator [data-perfqty-rows] td:last-child {
+	white-space: nowrap;
+}
+
+@media screen and (max-width: 782px) {
+	#perfqty-calculator [data-perfqty-rows] td:last-child {
+		white-space: normal;
+	}
+}

@@ -92,6 +92,7 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 
 = 0.1.0 =
 * In development.
+* The calculator editor's Inputs and Items tables fit the screen at 1280 px and on a phone, and the empty last item shows the product search.
 * Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.
 * The "Quantity calculator" block and the `[performant_quantity_calculator id="123"]` shortcode print a live calculator's form.
 * Uninstalling removes the calculators and the plugin's options on every site, unless "Keep data" is on; products are never touched.

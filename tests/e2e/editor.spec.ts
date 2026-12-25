@@ -110,4 +110,43 @@ test.describe( 'The editor', () => {
 		await expect( page.locator( '[data-perfqty-test-panel] li' ).first() ).toBeVisible();
 		await expect( page.locator( '#perfqty-shortcode' ) ).toHaveCount( 0 );
 	} );
+
+	for ( const width of [ 1280, 390 ] ) {
+		test( `fits the Wall edit screen into ${ width } px`, async ( { page } ) => {
+			execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ], { stdio: 'inherit' } );
+			const id = execFileSync( 'wp', [ 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', '--name=wall', '--field=ID' ] ).toString().trim().split( '\n' )[ 0 ];
+			await page.setViewportSize( { width, height: 800 } );
+			await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+			await expect( page.locator( '[data-perfqty-rows="lines"]' ) ).toBeVisible();
+
+			const fields = page.locator( '[data-perfqty-rows] :is(input:not([type="hidden"]), textarea, select.wc-product-search, .select2-container)' );
+			const boxes = await fields.evaluateAll( ( nodes ) =>
+				nodes.map( ( n ) => {
+					const r = n.getBoundingClientRect();
+					return { id: n.id || n.className, left: r.left, right: r.right, visible: r.width > 0 };
+				} )
+			);
+			for ( const box of boxes.filter( ( b ) => b.visible ) ) {
+				expect( box.left, box.id ).toBeGreaterThanOrEqual( 0 );
+				expect( box.right, box.id ).toBeLessThanOrEqual( width );
+			}
+			const scroll = await page.evaluate( () => [ document.documentElement.scrollWidth, document.documentElement.clientWidth ] );
+			expect( scroll[ 0 ] ).toBeLessThanOrEqual( scroll[ 1 ] );
+
+			if ( width === 1280 ) {
+				const rows = await page.locator( '[data-perfqty-rows="inputs"] tbody tr' ).evaluateAll( ( trs ) =>
+					trs.map( ( tr ) => {
+						const tallest = Math.max( ...Array.from( tr.querySelectorAll( 'input:not([type="hidden"]), textarea' ) ).map( ( f ) => f.getBoundingClientRect().height ) );
+						return [ tr.getBoundingClientRect().height, tallest ];
+					} )
+				);
+				for ( const [ row, tallest ] of rows ) {
+					expect( row ).toBeLessThanOrEqual( tallest + 24 );
+				}
+			}
+			const last = page.locator( '[data-perfqty-rows="lines"] tbody tr' ).last();
+			await expect( last.getByRole( 'combobox' ) ).toBeVisible();
+			await expect( last ).toContainText( 'Search for a product' );
+		} );
+	}
 } );
