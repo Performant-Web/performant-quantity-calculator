@@ -63,6 +63,7 @@ final class Editor {
 			return;
 		}
 		wp_enqueue_style( 'woocommerce_admin_styles' );
+		wp_enqueue_style( 'perfqty-editor', plugins_url( 'assets/editor.css', PERFQTY_FILE ), array( 'woocommerce_admin_styles' ), PERFQTY_VERSION );
 		wp_enqueue_script( 'perfqty-editor', plugins_url( 'assets/editor.js', PERFQTY_FILE ), array( 'jquery', 'wp-api-fetch', 'wc-enhanced-select' ), PERFQTY_VERSION, true );
 		wp_localize_script( 'perfqty-editor', 'perfqtyEditor', self::script_settings( (int) $post->ID ) );
 	}
