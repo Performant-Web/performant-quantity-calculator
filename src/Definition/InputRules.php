@@ -23,10 +23,10 @@ final class InputRules {
 	 * Check the inputs; fills $keys with those whose key passed its own rule and $choices with the
 	 * option keys of each valid choice input.
 	 *
-	 * @param mixed                $raw     Typed inputs.
-	 * @param array<string,string> $errors  Errors, by path.
-	 * @param string[]             $keys    Valid keys, filled here.
-	 * @param array<string,array>  $choices Option keys by choice input key, filled here.
+	 * @param mixed                   $raw     Typed inputs.
+	 * @param array<string,string>    $errors  Errors, by path.
+	 * @param string[]                $keys    Valid keys, filled here.
+	 * @param array<string, string[]> $choices Option keys by choice input key, filled here.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function inputs( mixed $raw, array &$errors, array &$keys, array &$choices ): array {
@@ -109,12 +109,12 @@ final class InputRules {
 		$key = is_string( $raw ) ? trim( $raw ) : '';
 		if ( 1 !== preg_match( '/\A[a-z][a-z0-9_]{0,19}\z/', $key ) ) {
 			$errors[ $path ] = __( 'Use a lower-case letter, then letters, digits or underscores, 20 at most.', 'performant-quantity-calculator-for-woocommerce' );
+		} elseif ( in_array( $key, $seen, true ) && $option ) {
+			/* translators: %s: the key */
+			$errors[ $path ] = sprintf( __( 'Two options use the key "%s".', 'performant-quantity-calculator-for-woocommerce' ), $key );
 		} elseif ( in_array( $key, $seen, true ) ) {
 			/* translators: %s: the key */
-			$errors[ $path ] = $option
-				? sprintf( __( 'Two options use the key "%s".', 'performant-quantity-calculator-for-woocommerce' ), $key )
-				/* translators: %s: the key */
-				: sprintf( __( 'Two inputs use the key "%s".', 'performant-quantity-calculator-for-woocommerce' ), $key );
+			$errors[ $path ] = sprintf( __( 'Two inputs use the key "%s".', 'performant-quantity-calculator-for-woocommerce' ), $key );
 		} elseif ( ! $option && in_array( $key, Parser::RESERVED, true ) ) {
 			/* translators: %s: the key */
 			$errors[ $path ] = sprintf( __( '"%s" is a reserved word. Choose another key.', 'performant-quantity-calculator-for-woocommerce' ), $key );

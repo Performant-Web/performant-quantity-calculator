@@ -116,11 +116,11 @@ final class Definition {
 	/**
 	 * Check the lines.
 	 *
-	 * @param mixed                $raw    Typed lines.
-	 * @param string[]             $keys    Input keys that passed their own rule.
-	 * @param array<string,array>  $choices Option keys by choice input key.
-	 * @param array<string,string> $errors  Errors, by path.
-	 * @param callable             $load    Loads a product by id.
+	 * @param mixed                   $raw     Typed lines.
+	 * @param string[]                $keys    Input keys that passed their own rule.
+	 * @param array<string, string[]> $choices Option keys by choice input key.
+	 * @param array<string,string>    $errors  Errors, by path.
+	 * @param callable                $load    Loads a product by id.
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function lines( mixed $raw, array $keys, array $choices, array &$errors, callable $load ): array {
@@ -166,10 +166,10 @@ final class Definition {
 	/**
 	 * A line's condition: null when it has none, else { input, is }.
 	 *
-	 * @param mixed                $raw     Typed condition.
-	 * @param array<string,array>  $choices Option keys by choice input key.
-	 * @param string               $path    Error path.
-	 * @param array<string,string> $errors  Errors, by path.
+	 * @param mixed                   $raw     Typed condition.
+	 * @param array<string, string[]> $choices Option keys by choice input key.
+	 * @param string                  $path    Error path.
+	 * @param array<string,string>    $errors  Errors, by path.
 	 * @return array{input: string, is: string[]}|null
 	 */
 	private static function show_if( mixed $raw, array $choices, string $path, array &$errors ): ?array {

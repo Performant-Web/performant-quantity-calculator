@@ -22,9 +22,9 @@ final class Calculation {
 	/**
 	 * Run a calculator's lines over the parsed values.
 	 *
-	 * @param array<string, mixed> $definition A normalised definition (Definition::check()).
-	 * @param array<string, float> $values     Input values by key, from Inputs::parse().
-	 * @param array<string, string> $choices   Typed option key of each choice input, from Inputs::parse().
+	 * @param array<string, mixed>  $definition A normalised definition (Definition::check()).
+	 * @param array<string, float>  $values     Input values by key, from Inputs::parse().
+	 * @param array<string, string> $choices    Typed option key of each choice input, from Inputs::parse().
 	 * @return array<string, mixed> ok and rows, or ok, code and line (the first failing line, 1-based).
 	 */
 	public static function run( array $definition, array $values, array $choices = array() ): array {

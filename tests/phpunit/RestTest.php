@@ -332,7 +332,7 @@ class RestTest extends WP_UnitTestCase {
 
 		$bad = $this->calculate( $id, array_merge( $typed, array( 'layout' => '' ) ) );
 		$this->assertSame( 400, $bad->get_status() );
-		$this->assertSame( 'Choose an option.', $bad->get_data()['data']['errors']['layout'] );
+		$this->assertSame( 'Choose an option.', ((array) $bad->get_data()['data']['errors'])['layout'] );
 
 		$stale = $this->calculate( $id, $typed, array(), 'stale' );
 		$this->assertSame( 409, $stale->get_status() );
@@ -340,8 +340,14 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'number', 'number', 'choice' ), wp_list_pluck( $form['inputs'], 'type' ) );
 		$this->assertSame(
 			array(
-				array( 'key' => 'straight', 'label' => 'Straight' ),
-				array( 'key' => 'diagonal', 'label' => 'Diagonal' ),
+				array(
+					'key'   => 'straight',
+					'label' => 'Straight',
+				),
+				array(
+					'key'   => 'diagonal',
+					'label' => 'Diagonal',
+				),
 			),
 			$form['inputs'][2]['options']
 		);
