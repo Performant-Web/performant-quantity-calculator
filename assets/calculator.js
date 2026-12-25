@@ -20,8 +20,13 @@ function perfqtyEl( tag, text, className ) {
 	return node;
 }
 
-function perfqtyCell( row, html, text ) {
+// The heading goes in data-label, which calculator.css shows before the value below 600 px, where the thead is hidden.
+// A cell with no value gets none, so no heading stands alone.
+function perfqtyCell( row, label, html, text ) {
 	const cell = document.createElement( 'td' );
+	if ( label && ( html || text ) ) {
+		cell.dataset.label = label;
+	}
 	if ( html ) {
 		cell.innerHTML = html;
 	} else if ( text ) {
@@ -58,13 +63,13 @@ function perfqtyTable( rows, labels ) {
 	rows.forEach( ( row ) => {
 		const tr = body.insertRow();
 		tr.appendChild( perfqtyItem( row ) );
-		perfqtyCell( tr, '', String( row.quantity ) );
+		perfqtyCell( tr, labels.quantity, '', String( row.quantity ) );
 		if ( row.state === 'ok' ) {
-			perfqtyCell( tr, row.price_html );
-			perfqtyCell( tr, row.total_html );
+			perfqtyCell( tr, labels.price, row.price_html );
+			perfqtyCell( tr, labels.total, row.total_html );
 		} else {
-			perfqtyCell( tr, '', row.state_text );
-			perfqtyCell( tr, '', '' );
+			perfqtyCell( tr, labels.price, '', row.state_text );
+			perfqtyCell( tr, labels.total, '', '' );
 		}
 	} );
 	return table;

@@ -57,6 +57,26 @@ test.describe( 'The list on a page', () => {
 		await expect( page.locator( '.perfqty-total' ) ).toContainText( 'Estimated total: $592.99' );
 	} );
 
+	test( 'below 600 px each number carries its heading, with no sideways scroll', async ( { page, requestUtils } ) => {
+		await page.setViewportSize( { width: 390, height: 800 } );
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, WORKED );
+		const cells = page.locator( '.perfqty-list tbody tr' ).first().locator( 'td' );
+		await expect( cells ).toHaveCount( 4 );
+		const headings = [ 'Quantity', 'Price', 'Total' ];
+		for ( let i = 0; i < headings.length; i++ ) {
+			const cell = cells.nth( i + 1 );
+			await expect( cell ).toHaveAttribute( 'data-label', headings[ i ] );
+			// innerText leaves out ::before, so the heading is read from what the browser draws there.
+			const shown = await cell.evaluate( ( el: HTMLElement ) => getComputedStyle( el, '::before' ).content + el.innerText );
+			expect( shown ).toMatch( new RegExp( `^"${ headings[ i ] } "\\S` ) );
+		}
+		expect( await page.evaluate( () => document.documentElement.scrollWidth <= document.documentElement.clientWidth ) ).toBe( true );
+
+		await page.setViewportSize( { width: 1280, height: 800 } );
+		await expect( page.locator( '.perfqty-list thead' ) ).toBeVisible();
+	} );
+
 	test( 'short stock, a bad input and an empty list', async ( { page, requestUtils } ) => {
 		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
 		await fillWall( page, { ...WORKED, 'Wall length': '400' } );
