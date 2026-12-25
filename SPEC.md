@@ -7,7 +7,7 @@
 | Slug | `performant-quantity-calculator-for-woocommerce` (free on WordPress.org when checked 2026-12-06; recheck before submission). The repository is `performant-quantity-calculator` |
 | Status | draft |
 | Category | store-operations |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0, WooCommerce: the current release and the one before it (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-quantity-calculator.md` (figures of 2026-12-06), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -100,6 +100,15 @@ Flooring Calculator for WooCommerce (no paid version):
 | Translation ready, German included | v0.1: translation ready, no bundled translations | §11 |
 | No external requests, no tracking, no personal data stored | v0.1 | §13 |
 
+**Parity, v0.2.** The v0.1 tables above are not edited. These rows say what v0.2 does with the ones marked **later**, and with the unit rows:
+
+| Their free version | Ours | Where |
+| --- | --- | --- |
+| Measurement setting templates | v0.2: copy a calculator, as a draft | F8 |
+| The saving on sale items (Flooring Calculator) | v0.2: each row's regular total and saving, and the list's saving | F9 |
+| A unit of measure per product, from lists (Flexible Quantity) | v0.2: the owner lists other units for an input and says how many of the input's own unit each one equals; the shopper switches; the store converts. No conversion table ships | F11 |
+| Dimensions typed by the shopper (listed under PRO by Flexible Quantity) | v0.2: also feet and inches in one field | F11 |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -149,6 +158,18 @@ The plugin does the whole job for one store, and all of it is free: no account, 
 - **Grouped, external, subscription and bundle products as lines; decimal cart quantities.** A line is one simple product or one variation, in whole units.
 - **Working out the list in the browser, and a version for browsers without JavaScript.** One implementation of the maths, on the server (Must never 5).
 - **A calculator for sites without WooCommerce** (a quote or lead form). Quote-form builders do that.
+
+**v0.2 scope** (written 2026-12-25 from the "Later" items above; the v0.1 table and list are not edited). It needs no outside connection, no new dependency and no new data about shoppers.
+
+| Capability | In v0.2 |
+| --- | --- |
+| Copy a calculator (F8) | yes |
+| The saving on sale items (F9) | yes |
+| Choice inputs (a dropdown), and lines that appear only for some answers (F10); this does what the "Later" bullet above names | yes |
+| A unit switch for the shopper, and feet and inches in one field (F11); this does what the "Later" bullet above names | yes |
+| Sample orders: a line can offer a sample, an ordinary product with its own price, with a limit per order and per customer (F12) | yes |
+
+A sample's price and shipping class are its product's own, set in WooCommerce: the plugin moves no money and sets no price (Must never 3). A sample is offered by a calculator's line, not by a product page: settings live on the calculator, never on products.
 
 ## 8. User flows and acceptance criteria
 
@@ -433,6 +454,195 @@ Copy diagnostics (CORE C8), on our screen and in Site Health → Info: the numbe
 - [ ] Given `calc` with `height=abc`, with `corners` left out, or for a draft's id, then nothing is calculated and the exit code is 2.
 - [ ] Given the diagnostics text, then it contains no formula, product name or typed value.
 
+### v0.2: F8 to F12
+
+*Written 2026-12-25. Everything above is v0.1 and is not edited; this part adds to it, and where it says "v0.1" it means the text above. A calculator or request that uses none of the v0.2 fields behaves exactly as v0.1 says. v0.2 is done when every box of F8 to F12 is ticked, and none of v0.1's boxes has stopped holding.*
+
+**Build order, v0.2.** Milestone 6: `Savings` and the sale lines of the list (F9). Milestone 7: `Admin\Duplicator` and the Copy link (F8). Milestone 8: choice inputs and conditional lines (F10): `Conditions`, the new `Definition` rules, `Inputs`, `Calculation`, the working's leading parts, the editor's option and condition fields, the form's drop-down, the new `form` data of 409, and the fixture `tests/fixtures/calculators-v02` (§12) with the Floor calculator minus its units and samples. Milestone 9 (after 8): units and feet-and-inches (F11): `Units`, the `Definition` rules, `Inputs`, the working, the form's unit select, the `units` field of the request. Milestone 10 (after 6 and 8): sample orders (F12): `Samples`, `SampleHistory`, the `Definition` rules, the product check of samples, `CartAdder`, the list's samples, the editor's sample fields, `wp performant-quantity calc --samples`, diagnostics. Open question 6 (§15) is settled in the first issue of milestone 9, questions 5 and 7 in the first of milestone 10. Capability for every admin screen, route and action is as for v0.1 (`manage_woocommerce`, filter `perfqty_capability`), the two public routes stay public, and the REST routes are the same four: nothing new is added to the API except the fields named below.
+
+**Words used below.** A *choice input* is an input of type `choice`: a drop-down whose options each have a number. A *condition* is a line's `show_if`. A *sample* is a second product a line offers: an ordinary WooCommerce product (or variation) with its own price and shipping class. A *tick* is the shopper choosing a sample in the list.
+
+**F8 Copying a calculator.** Code: `Admin\Duplicator` (the copy), `Admin\Screen` (the action and its nonce), `Admin\ScreenView` (the link). Each row of our screen's list (F6) whose calculator has a stored `_perfqty_definition` gets a third action, "Copy", a link to our screen with a nonce; `Admin\Screen` checks the capability and the nonce and hands the work to `Duplicator`. A calculator that never had a valid definition has no Copy action.
+
+The copy is a new post of type `perfqty_calc`, status `draft`, titled "Copy of <name>" ("Copy of Calculator <id>" when the source has no title), whose `_perfqty_definition` and `_perfqty_version` are the source's as stored. Not copied: `_perfqty_draft` (the copy starts from what is live), `_perfqty_problems`, `_perfqty_checked`, `_perfqty_failure` and the post status. The product check then runs for the copy at once, as after a valid save (F1). The browser goes to the copy's edit screen. The source is not changed. The cap (F1) is checked where a copy is made, as for "Add calculator". There is no script: Copy is a link and works without JavaScript.
+
+| Case | Shown |
+| --- | --- |
+| The source has been deleted or trashed since the screen was drawn | our screen, with "That calculator is not there any more." |
+| The source has no stored definition (a forged link) | our screen, with "That calculator can't be copied until it has a valid definition." |
+| 50 calculators or more | our screen, with the cap message and its fix (F1); nothing is created |
+| A missing or wrong nonce | WordPress's own "The link you followed has expired." page; nothing is created |
+| A user without the capability, or a logged-out request | 403, or the login page; nothing is created |
+- [ ] Given the Wall calculator and Copy pressed, then there is a new draft "Copy of Wall" whose `_perfqty_definition` and `_perfqty_version` equal the Wall's, with no `_perfqty_draft`, `_perfqty_problems` or `_perfqty_failure` of the Wall's, the browser is on the copy's edit screen, and the Wall is as it was.
+- [ ] Given that copy published without a change, then `POST /calculate` for it gives the same four rows as the Wall for the worked example's values.
+- [ ] Given a live calculator that also has a `_perfqty_draft`, then its copy holds the stored definition and no draft.
+- [ ] Given 50 calculators, then Copy creates nothing and our screen shows the cap message with the fix.
+- [ ] Given a calculator that never had a valid definition, then the list has no Copy link for it, and a forged Copy request creates nothing and shows "That calculator can't be copied until it has a valid definition."
+- [ ] Given a request with a missing nonce, a subscriber, or no login, then nothing is created.
+- [ ] Given JavaScript switched off, then Copy works.
+
+**F9 Sale savings.** Code: `Savings` (regular price, row saving, list saving), `ProductCheck` (calls it with the prices it has already loaded), `assets/src/list.js` (drawing). F4's rows and list carry three more fields, and nothing a v0.1 field says changes.
+
+For an `ok` row (and, from F12, a ticked `ok` sample) whose product `is_on_sale()` and has a regular price, `regular_total_html` is `wc_price( wc_get_price_to_display( $product, [ 'price' => regular price, 'qty' => quantity ] ) )` and `saving_html` is the difference from the row's total, each amount first rounded to the shop's price decimals. For every other row both are empty. The list's `saving_html` is the sum of the rows' savings, empty when it is zero. So both follow the shop's setting for showing prices with or without tax, a scheduled sale starts and ends at the time of the request, and a variation uses its own prices. A saving is only shown: no quantity, price, total or cart item is changed by it (Must never 3).
+
+What the shopper sees: in a row that has a saving, the total cell shows the regular total struck through (preceded by the visually hidden words "Regular total:") and then the total; under "Estimated total: …" comes "You save <saving>." A row without a saving, and a list without any, look as in v0.1 (no empty element). Rows that are not `ok` show no saving. Empty and error states: none of its own; permissions as F4.
+- [ ] Given Sale brick (regular 10.00, sale 7.50) in a row of 16, then the row shows the regular total $160.00 struck through, the total $120.00, and the list says "You save $40.00."
+- [ ] Given a list with no product on sale, then no regular total, no "You save" line and no empty element are in the page, and the answer's three fields are empty strings.
+- [ ] Given prices shown including a 10% tax, then each regular total, total and saving is a tax-inclusive amount, and the saving is the difference of the two amounts shown.
+- [ ] Given a sale that ends between two requests, or one that starts in the future, then the list has no saving.
+- [ ] Given a row that is not `ok` and on sale, then it shows no saving and adds nothing to the list's saving.
+- [ ] Given any list, then the estimated total, quantities and cart items are exactly what they are with the sale prices alone.
+
+**F10 Choice inputs, and lines that appear only for some answers.** Code: `Definition` (the rules), `Inputs` (the typed choice), `Conditions` (whether a line is shown), `Calculation` (step 0), `Formula\Working` (the leading part), `Admin\EditorForm` and `assets/src/editor.js` (the fields), `Front\Embed` and `assets/calculator.js` (the drop-down).
+
+*The definition.* New fields, all optional; a stored v0.1 definition has none of them and needs no migration:
+
+| Field | Rules | Default |
+| --- | --- | --- |
+| `inputs[].type` | `number`, `choice` or `feet_inches` (F11) | `number` |
+| `inputs[].options` | for `choice` only: 2 to 20 options, in the order shown | — |
+| `inputs[].options[].key` | the same rule as an input key, but the reserved words are allowed; unique in the input | suggested from the label by `editor.js` |
+| `inputs[].options[].label` | plain text, 1 to 80 characters | — |
+| `inputs[].options[].value` | a number from −1,000,000,000 to 1,000,000,000, 6 decimal places at most: what a formula sees | — |
+| `inputs[].default` (choice) | empty, or an option's key | empty |
+| `lines[].show_if` | empty (the line is always shown), or `{ "input": "<key of a choice input>", "is": [ "<option key>", … ] }` with 1 option or more, each an option of that input | empty |
+
+A choice input has no `min`, `max`, `whole` or `unit`; they are dropped when it is saved. The form's version hashes the stored `inputs`, so a changed option changes it; a changed `show_if` does not.
+
+| Error | Text |
+| --- | --- |
+| a type that is not one of the three | "Choose a type." |
+| fewer than 2 options, or more than 20 | "Add at least two options." / "A choice can have 20 options." |
+| an option key that breaks the rule | F1's key text: "Use a lower-case letter, then letters, digits or underscores, 20 at most." |
+| an option key used twice | "Two options use the key "<key>"." |
+| an empty option label | "Enter a label." |
+| an option value that is not a number in range | "Enter a number for this option." |
+| a default that is not an option's key | "Choose one of the options as the default." |
+| a `show_if` whose input is not a choice input of this calculator | "Choose a choice input for this condition." |
+| a `show_if` with no answer, or an answer that is not an option of that input | "Choose at least one of the input's options." |
+
+*Typed values (F4 step 3).* A choice input's typed text is an option's key; anything else, or nothing, is a bad input: "Choose an option." The formula sees the option's `value`. *The calculation (F2).* A new step 0 runs before step 1 for each line: when the line has a `show_if` and the typed key is not in `is`, the line gives no row, and its formula is not run: so it cannot cause an error. Line numbers stay those of the definition. *The working.* For each choice input whose key the line's formula uses, a leading part "<input label>: <option label> = <value>" comes before the formula part (in the order of the inputs; the numbers as in F2); F11 adds more leading parts of the same kind. *The product check (F6)* still looks at every line, shown or not.
+
+*The page (F3).* A choice input is a `<select>` with its `<label for>`, the options in order, and, when there is no default, a first empty option "Choose…" that counts as no value. It has no `min`, `max` or `step` data. The 409 answer's `form` carries, for each input, `type` and, for a choice, `options` (each `key` and `label`; never the values), so a cached page's drop-down is redrawn in place like any field. *The editor.* An input's Type select; under a choice input a table of options (add, remove, move up, move down, by buttons that work from the keyboard); under each line "Show only when", with a select of the calculator's choice inputs and a check box for each of its options.
+
+| State | Shown |
+| --- | --- |
+| A choice not yet made | beside the field: "Choose an option." (from `perfqty_bad_input`); no list |
+| Every line hidden by the answers | "Nothing is needed for these measurements." |
+| No choice input in the calculator | nothing changes from v0.1 |
+- [ ] Given the Floor calculator of the v0.2 fixture (§12), length 10.5, width 13.12336 and layout Straight, then the rows are Tile 38 and Adhesive 2, with no Trim row, and the Tile's working is "Layout: Straight = 1; 10.5 × 13.1234 × 1 ÷ 4 = 34.4488; + 10% waste = 37.8937; rounded up to 38".
+- [ ] Given the same with layout Diagonal, then the rows are Tile 44, Adhesive 2 and Trim 16, and the Trim's working is "(10.5 + 13.1234) × 2 ÷ 3 = 15.7489; rounded up to 16".
+- [ ] Given Trim's formula changed to `length / (width - width)`, then Straight gives the two rows with no error, and Diagonal answers 422 `perfqty_formula_failed` with `code` `division_by_zero` and `line` 3.
+- [ ] Given layout sent empty, or as a key that is not an option, then the answer is 400 with "Choose an option." for that field.
+- [ ] Given each row of the F10 error table, then the save is not valid with that text beside the field.
+- [ ] Given a page held by the lab's cache, and an option added to the layout input afterwards, then the first calculation redraws the drop-down with the new option, keeps the typed values, and shows F4's "This calculator has been updated…" text.
+- [ ] Given a page with the Floor calculator, then the drop-down has a label, the page has no option value, product id or price, and axe-core reports no serious or critical violation.
+- [ ] Given every v0.1 criterion, then it still holds.
+
+**F11 A unit switch, and feet and inches in one field.** Code: `Units` (conversion and the feet-and-inches reading), `Inputs`, `Definition`, `Formula\Working`, `Front\Embed`, `assets/calculator.js`, `assets/src/editor.js`. The plugin ships no conversion table: the owner types the factor.
+
+*The definition.*
+
+| Field | Rules | Default |
+| --- | --- | --- |
+| `inputs[].units` | for a `number` input: 0 to 3 other units | none |
+| `inputs[].units[].unit` | plain text, 1 to 20 characters, different from the input's own `unit` and from the other units | — |
+| `inputs[].units[].factor` | a number from 0.000001 to 1,000,000, 6 decimal places at most: how many of the input's own unit one of this unit is | — |
+| `inputs[].type` = `feet_inches` | the value is in feet; the stored `unit` is "ft"; `min` is 0 or more; `whole` is false; no `units` | — |
+
+| Error | Text |
+| --- | --- |
+| a 4th other unit | "A unit switch can have 3 other units." |
+| an empty, over-long or repeated unit | "Enter a unit name (20 characters at most) that is different from the others." |
+| a factor out of range | "Enter a factor from 0.000001 to 1,000,000." |
+| `whole` with a unit switch | "Whole numbers can't be combined with a unit switch." |
+| `feet_inches` with `whole`, a unit switch or a `min` below 0 | "Feet and inches can't be limited to whole numbers." / "Feet and inches can't have a unit switch." / "The smallest value must be 0 or more." |
+
+*The request (F4).* An optional `units` object: `{ "<key>": <n> }` where `n` is 0 for the input's own unit, or 1 to 3 for the other units in order; an input left out is in its own unit. A key that has no units, or an `n` that is not one of its units, is a bad input: "Choose a unit." Keys the definition does not have are ignored. The unit is part of what the shopper typed, as the number is: no product, quantity, price or factor is sent. *Step 3 of F4 then reads a value in its chosen unit* (the same rules for digits, 6 decimals and 15 characters), multiplies it by the factor, and checks the product against `min` and `max` and the rest as in v0.1. A bad value beside a field with another unit than its own shows "Enter a number from <min> to <max>." with both limits divided by the factor and shown with at most 4 decimals, the smallest rounded up and the largest rounded down, so a number the text allows is always accepted.
+
+*Feet and inches.* A `feet_inches` input reads the typed text (15 characters at most) as an optional feet part and an optional inches part, at least one, spaces allowed between pieces:
+- feet: a number, then `'`, `′`, `’` or `ft` (any case); a number with no mark at all is feet, and is allowed only as the whole text (`10.5`, `10,5`);
+- inches: a number from 0 up to less than 12, then `"`, `″`, `”` or `in` (any case);
+- numbers are digits with an optional `.` or `,` and 6 decimals at most; with an inches part, the feet are a whole number; no minus sign and no exponent.
+The value is feet + inches ÷ 12. `10 ft 6 in`, `10'6"`, `10' 6.0"` and `10.5` are all 10.5; `6in` is 0.5; `10 6`, `10'13"`, `5.5' 3"`, `-3'` and `1e3` are refused: "Enter feet and inches, such as 5 ft 6 in."
+
+*The working (F2).* Leading parts, before the formula part, for each input the formula uses, in the order of the inputs (choice parts of F10 included): for an input typed in another unit, "<typed> <unit> = <value> <own unit>"; for a feet-and-inches input typed with an inches part, "<feet> ft <inches> in = <value> ft" (for example "10 ft 6 in = 10.5 ft"). The numbers are shown as in F2.
+
+*The page.* An input with units has a `<select>` after its field, named "Unit for <label>", listing its own unit first. With another unit chosen the script drops that field's `min` and `max` hints and sets `step` to `any`. A feet-and-inches field is a text field with the owner's help text. The 409 `form` carries, for each input, `units` (the unit names in order; never the factors). Changing a unit counts as a change to a field (F4).
+- [ ] Given the Floor calculator, length `10 ft 6 in`, width 4 with the unit "m" chosen (factor 3.28084) and layout Straight, then the Tile row is 38 with the working "10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; Layout: Straight = 1; 10.5 × 13.1234 × 1 ÷ 4 = 34.4488; + 10% waste = 37.8937; rounded up to 38" and the Adhesive row is 2 with the working "10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; 10.5 × 13.1234 ÷ 100 = 1.378; rounded up to 2".
+- [ ] Given length `10'6"`, `10 ft 6.0 in` and `10.5`, then the three answers are the same.
+- [ ] Given length `10'13"`, `10 6` or `5.5' 3"`, then the answer is 400 with "Enter feet and inches, such as 5 ft 6 in."
+- [ ] Given `units` naming 2 for width (it has one other unit), or a unit for a key with none, then the answer is 400 with "Choose a unit."
+- [ ] Given width typed as the smallest number the range text gives, in metres, then it is accepted; given a number just under it, then it is refused with that same text.
+- [ ] Given a width of 4 in metres and the same width as 13.12336 in feet, then the two lists are identical, apart from the working's leading part.
+- [ ] Given each row of the F11 error table, then the save is not valid with that text.
+- [ ] Given the unit-switch vectors file (§12), then each typed text gives the listed value or the listed error.
+- [ ] Given a page with the Floor calculator, then the select has an accessible name, one column at 400 pixels, and axe-core reports no serious or critical violation.
+
+**F12 Sample orders.** Code: `Samples` (what a line offers, and each sample's state), `SampleHistory` (a logged-in customer's earlier samples), `Definition`, `ProductCheck`, `CartAdder`, `Rest`, `assets/src/list.js`, `assets/calculator.js`, `Admin\EditorForm`, `assets/src/editor.js`. A sample is an ordinary product the owner makes in WooCommerce (a swatch of flooring, a tile, a piece of fabric) with its own price and shipping class. The plugin sets and stores no price and no shipping class (Must never 3), and the cart line is as if the product had been added from its own page.
+
+*The definition.* A line may have `sample`:
+
+| Field | Rules | Default |
+| --- | --- | --- |
+| `lines[].sample` | empty (no sample), or an object with the fields below | empty |
+| `sample.product_id` | the id of a published simple product, or of one variation whose every attribute has a value; not the line's own product | — |
+| `sample.label` | plain text, 80 characters at most | empty, which shows the product's name |
+| `sample.max_per_order` | a whole number from 1 to 10: the most of this sample one cart may hold | 1 |
+| `sample.max_per_customer` | a whole number from 0 to 100: the most a logged-in customer may have ordered over time; 0 is no limit | 0 |
+
+| Error | Text |
+| --- | --- |
+| a product that is missing, not published, or not a simple product or a variation | "Choose a simple product or one variation." |
+| a variation with an attribute left as "Any" | F1's text |
+| the line's own product | "Choose a different product for the sample." |
+| `max_per_order` out of range | "Enter a whole number from 1 to 10." |
+| `max_per_customer` out of range | "Enter a whole number from 0 to 100." |
+| a label over 80 characters | "<n> characters at most." |
+
+*The editor* has, under each line, an "Offer a sample" part with the product search field, the label and the two limits. Beside the limit per customer it says: "Applies to logged-in customers. Guests are held to the limit per order only." Once the calculator is saved, the part shows the sample's price and shipping class as WooCommerce has them, read-only, with a link to edit the product ("No shipping class" when it has none).
+
+*The request and the list (F4).* `POST /calculate` and `POST /cart` take an optional `samples`: an array of up to 20 line numbers, the samples the shopper has ticked. A number whose line has no sample, or gave no row, is ignored; the product is always the definition's. The answer gains `samples`: one entry for each line that gave a row and offers a sample that is not `unavailable`, in line order: `{ "line", "label", "url", "price_html", "state", "state_text", "selected" }` (`selected` is whether it was ticked), and the list gains `addable_samples` (the ticked samples that are `ok`). A sample's state is F4's table for a quantity of 1 (`unavailable`, `out_of_stock`, `short`, `limited`: the last also when the cart already holds a sold-individually sample), then two more:
+
+| Stored slug | When | Text shown | Added to the cart |
+| --- | --- | --- | --- |
+| `order_limit` | the cart already holds `max_per_order` of this product | "Limit of <n> per order reached" | no |
+| `customer_limit` | the sample is ticked, the visitor is logged in, `max_per_customer` is more than 0, and what `SampleHistory` finds plus what the cart holds is already `max_per_customer` or more | "You have reached the limit of <n> for this sample" | no |
+
+`SampleHistory` is the only code of ours that reads orders. It runs once per request, only for a logged-in visitor, only when a ticked sample has a `max_per_customer`, and only for that visitor's own orders: one `wc_get_orders()` call for the customer's 100 most recent orders in the statuses pending, processing, on hold and completed (cancelled, refunded and failed orders do not count), then adds up the quantities of the sample's product. It writes nothing and keeps nothing; an order older than the 100 most recent is not counted. Samples that are not ticked get no customer check, so a tick that would break the limit shows `customer_limit` on the next list.
+
+*The page.* Under the table, when `samples` is not empty, a "Samples" group with one check box for each, "Add a sample of <label>" and its price; a sample that is not `ok` has its box disabled and its state text beside it. A tick is a change to a field (F4): the list is asked for again after 0.4 seconds. A ticked, `ok` sample counts in the list's `total_html` and in F9's saving, and in the button's count ("Add 3 items to cart").
+
+*The cart (F5).* After the rows, each ticked sample that is still `ok` goes through the same steps 1 to 3 as a row, with quantity 1, and appears in `added` or `not_added` (each entry gains `"sample": true`; the reason of a refusal is its state text, or WooCommerce's notice). `perfqty_added_to_cart` receives them in `$added`. The cart is never reduced (Must never 6). The 409 `perfqty_nothing_to_add` is answered when no row and no ticked sample is `ok`. Pressing the button again adds another sample until the limit per order holds.
+
+*The product check (F6)* also loads each line's sample product, and records an `unavailable` one as `{ "line": <n>, "code": "unavailable", "part": "sample" }`; the red line of the status header counts it. *Diagnostics (F7)* gain the number of lines that offer a sample. `wp performant-quantity calc` gains `--samples=<line>,…`: it prints the samples as further rows (columns as before), reads no orders, and so never reports `customer_limit`.
+
+| State | Shown |
+| --- | --- |
+| A line with no sample, or that gave no row | no sample |
+| The sample's product is missing or not purchasable | not offered; the check records it |
+| Not ticked | the box, unticked, with its price |
+| Ticked and `ok` | counted in the total and the button |
+| Ticked and not `ok` | the state's text beside the box; not added |
+| A visitor who is logged out and a limit per customer | held to the limit per order only |
+- [ ] Given the Floor calculator with length 10.5, width 13.12336 and layout Straight and nothing ticked, then the list shows Tile 38 and Adhesive 2, an unticked "Add a sample of Tile sample" at $1.00, and "Estimated total: $159.58".
+- [ ] Given that sample ticked, then one request is sent 0.4 seconds later, the total is $160.58 and the button reads "Add 3 items to cart".
+- [ ] Given the button pressed, then the cart holds Tile 38, Adhesive 2 and Tile sample 1, each at its product's own price, with no cart item data of ours, and the sample's line has the product's own shipping class (`small-parcel`).
+- [ ] Given the cart already holds 2 of the Tile sample (the limit per order), then the sample's state is `order_limit` with "Limit of 2 per order reached", its box is disabled, and ticked in a request to `POST /cart` it is listed under "Not added:" with that reason while the other rows are added and nothing in the cart is reduced.
+- [ ] Given a logged-in customer with a completed order holding 2 Tile samples and an empty cart, then ticking one gives `ok` and adding it works; given the cart holds 1 more, then the sample is `customer_limit` ("You have reached the limit of 3 for this sample") and is not added.
+- [ ] Given a customer whose only earlier sample order is cancelled, then it does not count.
+- [ ] Given 101 earlier orders of one customer, the oldest holding samples, then those samples are not counted, and one `wc_get_orders()` call with a limit of 100 is made.
+- [ ] Given a logged-out visitor, then `wc_get_orders()` is not called, and the limit per order still holds.
+- [ ] Given no ticked sample with a limit per customer, then `wc_get_orders()` is not called.
+- [ ] Given the sample product moved to the trash and the check run, then the sample is not offered, `_perfqty_problems` names the line with `"part": "sample"`, and the status header is red.
+- [ ] Given a sample that is out of stock, then it is offered with a disabled box and "Out of stock".
+- [ ] Given layout Straight, where Trim is hidden (F10), then Trim offers no sample.
+- [ ] Given a request whose `samples` names a line that has no sample, line 99, and carries a `product_id` and a `quantity`, then those are ignored and the answer is the same as without them.
+- [ ] Given a sample priced 0.00, then it goes into the cart as an ordinary line at $0.00.
+- [ ] Given each row of the F12 error table, then the save is not valid with that text.
+- [ ] Given an order placed from that cart with HPOS on, and again with HPOS off, then the order holds the sample as a line, and the plugin has written no order.
+- [ ] Given a page with the Floor calculator, then before any interaction there is no sample, product id or price in the page, and no request is made.
+
 ## 9. Design
 
 - **Components** (23, one job each; CORE excluded): `CalculatorType` (post type, meta registration, the cap), `Definition` (the F1 rules, normalising, the version), `Formula\Parser` (text to a tree or an error), `Formula\Evaluator` (a tree and values to a number or an error), `Formula\Working` (a tree and values to the working), `Inputs` (typed text to numbers, with the per-field errors), `Calculation` (F2's steps: values to rows), `ProductCheck` (a product and a quantity to a state and prices), `CartAdder` (rows into the cart through WooCommerce, and the notices), `Problems` (the stored problems and failures: read, write, the one-hour rule), `Front\Embed` (the block with its editor script `assets/block.js`, the shortcode, the markup, the assets), `assets/calculator.js` with `calculator.css` (requests, the list, every F4 and F5 state), `Admin\Editor` (saving, the draft, the publishing guard), `Admin\EditorForm` (the meta box's form), `assets/editor.css` (the meta box's layout: the two tables fit the column at 1280 px and stack at 782 px and below), `assets/src/editor.js` (rows, key suggestions, the test panel; built into `assets/editor.js` with `assets/src/list.js`, the list-drawing module that `calculator.js` also uses), `Admin\Screen` (the menu entry, the redirect of WordPress's list, the nonce-checked actions), `Admin\ScreenView` (drawing the list, the trash view, the delete question and "Keep data"), `Status` (header; hands Site Health and the diagnostics to `Diagnostics`), `Diagnostics` (the diagnostics text and the Site Health section), `Jobs` (`CheckJob` and its scheduling rules, on CORE C5), `Rest` (the routes), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
@@ -487,6 +697,21 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 | `src/Cli.php` | F7 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
+- **v0.2 components** (6 more, one job each): `Admin\Duplicator` (F8: a stored definition to a new draft), `Savings` (F9: regular prices and the saving), `Conditions` (F10: whether a line is shown for the typed answers), `Units` (F11: other units, and feet and inches, to a number in the input's own unit), `Samples` (F12: what a line offers and each sample's state), `SampleHistory` (F12: a logged-in customer's earlier samples, read from orders and kept nowhere). The v0.1 components grow: `Definition` (the F10, F11 and F12 rules), `Inputs` (choice, units, feet and inches), `Calculation` (step 0), `Formula\Working` (leading parts), `ProductCheck` (sample products, prices for `Savings`), `CartAdder` (samples), `Admin\Screen` and `Admin\ScreenView` (Copy), `Admin\EditorForm`, `assets/src/editor.js`, `assets/src/list.js`, `assets/calculator.js`, `Front\Embed` and `Cli`. When a file would pass about 300 lines (AGENTS.md), the issue that grows it splits it by job and says so: that is a refactor, not a change of this spec.
+- **v0.2 data.** Nothing new is stored. `_perfqty_definition` gains the optional fields of F10 to F12 and `_perfqty_problems` gains `"part": "sample"`; both read as v0.1 when the fields are absent, so there is no migration and `perfqty_db_version` does not change. No custom table, option, transient, cookie or user meta is added; uninstall (§14) already removes everything.
+- **v0.2 REST.** The four routes are the same. `POST /calculate`, `POST /cart` and `POST /preview` accept two more optional fields, `units` (F11) and `samples` (F12), and their answers gain the fields named in F9, F10 and F12; the 409 `form` gains `type`, `options` and `units`. The 4 KB body limit and every refusal are as before. A request is still the calculator's id, the form's version and what the shopper typed and chose: a number or a key for each input, a unit for each input, and the sample boxes ticked, as line numbers. The browser still sends no product, price, formula or quantity.
+- **v0.2 hooks.** None new. `perfqty_added_to_cart` receives samples in `$added` (each marked `sample`). No hook can change a quantity or a price.
+- **v0.2 admin UI.** One more action on our screen's list, Copy (F8); the editor's new fields (F10 to F12). No new screen, menu entry, notice or setting.
+- **v0.2 component → flows map.**
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `src/Admin/Duplicator.php` | F8 | shop manager, subscriber (refused) |
+| `src/Savings.php` | F9, F4, F12 | logged-out shopper, customer |
+| `src/Conditions.php` | F10, F2, F12 | shop manager, logged-out shopper, shell user |
+| `src/Units.php` | F11, F4 | shop manager, logged-out shopper, shell user |
+| `src/Samples.php`, `src/SampleHistory.php` | F12, F5 | logged-out shopper, customer |
+
 ## 10. Performance budget
 
 **What counts as a query of ours.** The perf mu-plugin turns on `SAVEQUERIES`, which records each query's call stack. A query is ours when that stack has a function or method of `Performant\QuantityCalculator` in it, wherever the SQL itself is written: reading or writing our posts and meta through WordPress's functions, `WP_Query` and `get_option` all count. One exception: queries made inside `wc_get_product()`, `wc_load_cart()` and the methods of `WC_Cart` are not counted, because how many those take is WooCommerce's business; for them the tests count our calls instead. The numbers below are with no persistent object cache.
@@ -504,6 +729,19 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 | `CheckJob` | 10 calculators or 20 seconds per batch | job runner test |
 | Autoloaded options | `perfqty_db_version` only: under 100 bytes | autoload test (STANDARDS §4.3) |
 
+**v0.2 budget.** Everything above holds for a calculator that uses no v0.2 field. For one that does:
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| A page with a v0.2 calculator (the Floor calculator), before any interaction | +3 queries or fewer against the same page without the block; no product loaded; no request of any kind; `calculator.js` 8 KB or less and `calculator.css` 3.5 KB or less, gzipped. From the first v0.2 release these two sizes replace the v0.1 ones for the script and the style; a page without a calculator is still +0 and loads nothing | a test on the v0.2 fixture's pages; the build's size check |
+| `POST /calculate`, the Floor calculator with a sample ticked | the v0.1 budget, plus one `wc_get_product()` per distinct sample product and per distinct parent of a sample variation; `Savings` makes no query and no product load of its own; `wc_get_orders()` is not called for a logged-out visitor, nor when no ticked sample has a limit per customer, and otherwise exactly once, with a limit of 100 | a test on that request |
+| `POST /cart` with samples | as `POST /calculate`, with exactly one `wc_load_cart()` call and exactly one `add_to_cart()` call per `ok` row and per ticked `ok` sample | a test on that request |
+| Copying a calculator | 12 queries of ours or fewer; one `wc_get_product()` call of ours per line, per sample and per parent (the product check); no HTTP request | a test on the copy request |
+| Saving a calculator with samples | the v0.1 budget, plus one `wc_get_product()` call of ours per sample and per parent | a test on the save request |
+| Our screen with 50 calculators | unchanged: the Copy link adds no query | large calculators fixture |
+| `CheckJob` | unchanged: 10 calculators or 20 seconds per batch, with each line's sample product loaded in the same batch | job runner test |
+| Caps | 3 other units per input, 20 options per choice, 100 orders read per request, 20 ticked samples per request, in addition to §9's | the caps test at 50 calculators |
+
 ## 11. Compatibility
 
 - Versions: the `PRODUCTION_PROFILE.md` floors and matrix, with WooCommerce's current release and the one before it. When WooCommerce is not active or is older than that, the plugin says so on the Plugins screen (CORE C1's requirement check) and does nothing else, except keep its shortcode and block registered, printing nothing (F3); it never causes a fatal error.
@@ -517,6 +755,8 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 - Multisite: supported, each site with its own calculators. There is no table to create, so a new site, or one that existed before network activation, needs nothing: `Lifecycle` sets `perfqty_db_version` the first time our screen is opened or a WP-CLI command of ours runs there. Network activation schedules nothing: a site's daily check is scheduled when a calculator becomes live there, or the first time our screen is opened or a WP-CLI command of ours runs there while a calculator is live and no check is scheduled. Network deactivation and uninstall walk the sites 100 at a time.
 - Editors: the block in the block editor; the shortcode in the classic editor, builders and product descriptions.
 - Translations: every string translatable; RTL-safe CSS (STANDARDS §7.5).
+
+- **v0.2.** Orders are read only by `SampleHistory`, only through `wc_get_orders()` (so that HPOS on and off both work), only for the logged-in visitor's own orders, and never written; the statement above that the plugin never reads an order is true of v0.1 and of every v0.2 request that ticks no sample with a limit per customer. A sample is any product that §11 allows as a line. Savings (F9) are tested under the three tax settings. A cached page's out-of-date fields, drop-downs and unit selects are redrawn in place by the 409 (F10, F11); samples and savings come with each answer, so a cached page never holds them. Multisite, themes and builders are as v0.1.
 
 ## 12. Tests that prove it
 
@@ -551,12 +791,29 @@ The formula vectors file `tests/fixtures/formulas.json` lists formulas with inpu
 
 Edge cases to test, each with its expected result: the same product in two lines (two rows; the cart holds one line with the sum); a value typed with a comma (read as a decimal point); a value with 7 decimal places (400, "Enter a number."); `min` 0 and the value 0 (accepted); a waste of 0 with a line's waste ticked (no waste part in the working); an amount that is exactly a whole number (no "rounded up" part); a `multiple` of 12 and an amount of 61.7073 (72); a formula of exactly 500 characters (accepted) and of 501 (refused); a 13th input (refused); a variation whose parent is in the trash (`unavailable`); a managed-stock product with backorders allowed and less stock than the quantity (`ok`); a sold-individually product with quantity 1 (`ok`); a product with an empty price (`unavailable`); the shortcode with the id of a page (treated as not live); an input edited in another tab while a page is open (409 `perfqty_changed`, the form redrawn in place); a formula edited in another tab (the next list uses it, no message); two quick changes within 0.4 seconds (one request); a logged-in customer whose nonce is stale (the session message); the job runner on Action Scheduler and on plain WP-Cron; a 5 KB request body (413).
 
+**v0.2 fixture and tests.** The v0.1 fixture is not changed, so every v0.1 count stays true. `tests/fixtures/calculators-v02` adds, on top of it: the products Tile (simple, 3.20), Tile sample (simple, 1.00, shipping class `small-parcel`) and Sale brick (simple, regular 10.00, sale 7.50); the **Floor** calculator, live, waste 10: inputs `length` (type `feet_inches`, 1 to 100), `width` (ft, 1 to 100, one other unit: "m", factor 3.28084) and `layout` (choice: Straight = 1, Diagonal = 1.15, default Straight); lines Tile (`length * width * layout / 4`, waste yes, a sample: Tile sample, 2 per order, 3 per customer), Adhesive (`length * width / 100`, no waste; the v0.1 Adhesive product) and Trim (Sale brick, `(length + width) * 2 / 3`, no waste, shown only when layout is Diagonal); a customer with a completed order holding 2 Tile samples and a cancelled one holding 2 more; and two pages, with and without the Floor block. `tests/fixtures/units.json` lists feet-and-inches texts and unit conversions with the expected value or error, at least one row for each accepted form, each refusal and each limit in F11.
+
+| Flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F8 | PHPUnit `DuplicatorTest`; Playwright `screen.spec`, `permissions.spec` | every F8 criterion; Copy without JavaScript; the cap; 403 for a subscriber |
+| F9 | PHPUnit `SavingsTest`; Playwright `calculator.spec` | every F9 criterion under the three tax settings |
+| F10 | PHPUnit `DefinitionTest`, `InputsTest`, `ConditionsTest`, `CalculationTest`, `WorkingTest`; Playwright `editor.spec`, `calculator.spec`, `cache.spec`, `a11y.spec` | every F10 criterion and each row of its error table; a hidden line's formula never runs |
+| F11 | PHPUnit `UnitsTest` with `units.json`, `InputsTest`, `WorkingTest`, `DefinitionTest`; Playwright `calculator.spec`, `a11y.spec` | every F11 criterion; for 1,000 seeded random inputs to the Floor calculator, in either unit, each quantity is a whole multiple of the line's `multiple` and at least the amount minus 0.000001 × `multiple` (Must never 1) |
+| F12 | PHPUnit `SamplesTest`, `SampleHistoryTest`, `CartAdderTest`, `RestTest`; Playwright `cart.spec`, `permissions.spec`, `editor.spec` | every F12 criterion; the order-read budget; no order written with HPOS on and off |
+| Must never 5, 6 | PHPUnit `RestTest`, `CartAdderTest` | a body naming a product, a price or a quantity changes nothing; `samples` and `units` change only what F11 and F12 say; no cart line is removed or reduced |
+| Must never 7, 8 | the request log; `no-outbound.spec`; a database scan after `calculator.spec` | no other host; after calculations with units, choices and samples, and two carts with samples, the only new rows of ours are those of the v0.1 test; no order meta, no user meta |
+| §10 v0.2 | the budget tests; the build's size check | every line of the v0.2 budget |
+
+Edge cases to test, each with its expected result: a choice input whose option is removed while a line's `show_if` names it (the save is not valid); every line hidden (the "Nothing is needed" state); an option value of 0 (accepted, and a line using it gives no row); a width in metres at the smallest accepted value (accepted); a factor of 0.000001 (accepted) and 0 (refused); 4 other units (refused); `10 ft` (10), `6 in` (0.5), `10'` (10), `10 ft 11.999999 in`, `0 ft` (value 0, and a line that gives zero gives no row); `10 ft 12 in` (refused); a feet-and-inches input with a unit label typed by the owner (replaced by "ft"); the same sample in two lines (two entries; the cart holds one line with the sum, and the limit per order counts the cart's total); a sample that is the line's own product (refused when saved); a sample with a variation whose parent is in the trash (not offered); a sample ticked twice in one request (once); 21 line numbers in `samples` (400, `perfqty_bad_input`); a customer with exactly 100 and with 101 orders; a copy made while its source is being edited in another tab (the copy holds what was last saved); copying a calculator whose lines point at a product that has since been trashed (the copy is made, and its check finds the problem).
+
 ## 13. Privacy, security and outside connections
 
 - **External requests: none.** The plugin makes no HTTP request from the server and loads nothing from another host in the browser. The readme's "External services" section says so. Nothing is ever sent to us. No account with us, no card, no email address asked for.
 - **Cookies:** none of ours. Adding items makes WooCommerce set its own cart and session cookies, as any add to cart does.
 - **Personal data stored:** none. What a shopper types is used for the calculation and thrown away. The one trace is the latest failed calculation per calculator (F6): the numbers typed and the time, with no IP address, user or session. So no exporter or eraser is registered; `Lifecycle` adds a short privacy-policy suggestion (CORE C13) saying that the plugin stores nothing about shoppers.
 - **Security beyond STANDARDS §3:** formulas can be written only by a user with `manage_woocommerce`, and are parsed, never executed (Must never 4). The two public routes accept only a calculator's id, its version and the typed values, in a body of 4 KB at most; they can add only that calculator's own products, at the store's own quantities and prices, to the sender's own cart, which is no more than WooCommerce's own add-to-cart links allow. Labels, units, help texts, notes and explanations are plain text, escaped when shown; the working is built from numbers and the formula's own symbols. Reasons copied from other plugins' notices have their tags removed and are escaped.
+
+- **v0.2.** Nothing new is stored (§9), and nothing is sent anywhere. The one new read of personal data is a logged-in customer's own earlier orders, to count the samples they have ordered (F12): used for that answer and thrown away, never written, never for another user, at most 100 orders, and only when a sample with a limit per customer is ticked. No exporter or eraser is needed, since nothing is kept; the privacy-policy suggestion (CORE C13) gains one sentence saying so. The new fields of the two public routes (`units`, `samples`) are checked as strictly as the others: a whole number, or a number in a list, for each; the body stays 4 KB at most. Option labels, unit names, sample labels and the "Copy of" title are plain text, escaped when shown. A formula still sees only numbers; an option's value reaches it as a number, never as text.
 
 ## 14. Install, upgrade, deactivate, uninstall
 
@@ -566,12 +823,18 @@ Edge cases to test, each with its expected result: the same product in two lines
 - **Uninstall:** deletes the calculators (posts and meta), every option, the event log and the scheduled jobs. With "Keep data" ticked, the calculators, the event log and `perfqty_db_version` stay. Products, carts and orders are never touched.
 - **Multisite:** as §11; network deactivation and uninstall walk the sites 100 at a time.
 
+- **v0.2.** No migration: a definition without the new fields means what it did in v0.1, and `perfqty_db_version` is unchanged. Uninstall and deactivation are as above and need nothing new, since v0.2 stores nothing new. Going back from v0.2 to v0.1 is not supported once a calculator uses a v0.2 field.
+
 ## 15. Open questions
 
 1. **The cart inside a REST request.** *Settled in milestone 3.* After `wc_load_cart()` in our routes: (a) a logged-in customer's prices are those of their own tax location; (b) a guest's new session and cart started inside a REST request are still there on the next page (the cookies go out with the REST answer); (c) `POST /calculate`, which calls it only for a visitor who already has a session (F4 step 5), sets no cookie for a visitor with none. Tests: `tests/e2e/rest-session.spec.ts` ("(a) a logged-in customer sees their own tax location prices", "(b) a guest session started in a REST request is there on the next page", "(c) a visitor with no cookies gets no cookie"; (b) uses the dev-only probe route `tests/e2e/fixtures/session-probe.php`, never shipped), and `RestTest::test_calculate_budget` for the session loading. The two public routes stay on the REST API.
 2. **Telling a mini-cart that the cart changed.** **Settled in milestone 4.** After a 200 from `POST /cart` with at least one added row, `calculator.js` dispatches the DOM event `wc-blocks_added_to_cart` (`preserveCartData: false`) on `document.body`, which alone updates the Mini-Cart block, and, only when the page has jQuery, triggers `wc_fragment_refresh` on `document.body`, which alone updates the classic cart widget. Test: `tests/e2e/cart.spec.ts` ("the count changes without a reload"); reasons in `assets/src/README.md`. The widget was tested on the dev site's theme, not on Storefront, which the dev image lacks.
 3. **The product search field in the editor.** WooCommerce's admin has a search field for products and variations that other extensions reuse. **Settled in milestone 2: reused.** The source of WooCommerce 11.4.1 has the class `wc-product-search` and the AJAX action `woocommerce_json_search_products_and_variations` (which returns variations as well as products); the line is a `<select>` of that class with the saved product as its selected option, and `wc-enhanced-select` and `woocommerce_admin_styles` load on our edit screens only. Confirmed by `tests/e2e/editor.spec.ts`, which finds the "90°" variation of Corner block through the search. *The fallback, a product id typed by hand, is not needed.*
 4. **WooCommerce's version numbers** for the readme header ("WC requires at least", "WC tested up to"). **Settled in issue #81: "WC requires at least 11.2" (`Requirements::MIN_WC`, the version the plugin checks; it is not the release before the tested one) and "WC tested up to 11.3" (the version CI installs, `.github/workflows/ci.yml`; the main file's header says the same). Both move together with CI's pin.**
+
+5. **Finding a customer's earlier samples (F12).** Does `wc_get_orders()` with `customer_id`, the statuses pending, processing, on hold and completed, and a limit of 100, return a logged-in customer's orders with HPOS on and with HPOS off, and can the quantity of a product, and of a variation by its variation id, be read from each order's items without a second query per order? To be settled in the first issue of milestone 10 against WooCommerce's source (as in question 3), with a test for each of HPOS on and off. If it cannot be done within the budget of §10, the limit per customer is left out of v0.2 and the box for it is not shown.
+6. **Units (F11).** Should a short list of common unit pairs ship, so that an owner does not type a factor? The spec says no (the owner types it; no conversion table ships), because a wrong factor in a shipped table would round a quantity wrongly and we have no source to check one against. To be settled in the first issue of milestone 9; the first release works as written.
+7. **Cart quantities of a product and of a variation (F12).** Does the cart count a variation's quantity under its variation id or its parent's, for `order_limit` and for `limited`? To be settled in the first issue of milestone 10 with a test on a variation sample; the spec's rule is "the quantity of that product or variation in the cart".
 
 ## 16. Sources
 
