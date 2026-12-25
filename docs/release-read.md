@@ -49,7 +49,7 @@ Nothing found in this pass that needed a fix.
 | Smallest/largest value, whole numbers only, "sold in multiples of" (F1, F2) | `InputsTest`, `DefinitionTest`, `CalculationTest::test_multiple_waste_and_whole_amounts`. |
 | WooCommerce's own stock, sold individually, add-to-cart rules (F4, F5) | `CartAdderTest::test_validation_filter_refuses_with_a_notice`, `test_states_calculator`; `cart.spec.ts` "short stock adds what it can and names the rest". |
 | Dimensions typed by the shopper; price shown before purchase; variations (F1, F4) | `calculator.spec.ts`; seen by hand (variation line "Corner block - 90°"). |
-| Dashboard: one screen (F6) | `ScreenTest`, `screen.spec.ts`. Not opened by hand (see below). |
+| Dashboard: one screen (F6) | `ScreenTest`, `screen.spec.ts`. Seen by hand (see below). |
 | Area to packs by the owner's formula (F2) | `CalculationTest::test_worked_example`. |
 | List updates by itself, plus a Calculate button (F4) | `calculator.spec.ts` "nothing is sent on load; one request follows the last keystroke ...". Seen: the Calculate button and the list. |
 | Working under every row (F2, F4) | as Must never 2. |
@@ -74,18 +74,19 @@ Method: the dev site in Chrome through the browser tool (no Playwright script wa
 | --- | --- | --- |
 | Open a page with the Wall block, type length 20 and height 8 | Four rows with working, quantities 34, 28, 10, 1, estimated total $466.99, estimate note, "Add 4 items to cart". Looks right. | Same content, one column, no sideways scroll. The three numbers of a row (quantity, price, total) sit under each other with no labels: finding 1. |
 | Press "Add 4 items to cart" | Not screenshotted at this width. | A confirmation list "Added to your cart: 34 × Standard block, 28 × Corner block - 90°, 10 × Rebar, 1 × Adhesive" and a "View cart" link; the list stays. |
-| Open the calculator in the editor, as administrator | Screenshot taken. Inputs and Items tables are cut off on the right, rows are tall with empty space, the blank last Items row shows a bare "Search" box: finding 2. | Not done. |
-| Calculators screen, trash, restore, delete, Keep data, Check now | Not done by hand (covered by `screen.spec.ts`). | Not done. |
-| Shortcode page, cart page, checkout | Not done by hand. | Not done. |
-| Deactivate, uninstall | Not done by hand (covered by `lifecycle.spec.ts`). | Not done. |
+| Open the calculator in the editor, as administrator | Screenshot taken. Inputs and Items tables are cut off on the right, rows are tall with empty space, the blank last Items row shows a bare "Search" box: finding 2. | Seen. The page is 1893 px wide (`scrollWidth`), the Inputs and Items tables are cut off on the right and the page scrolls sideways; same rows tall and empty, same bare "Search" box. Finding 2 (comment added to #102). |
+| Calculators screen, trash, restore, delete, Keep data, Check now | Seen with the fixture's three calculators plus a fourth with a 105-character name, and with none ("No calculators yet" and an Add calculator button). Check now: "Product check started. Reload this page to see the result.", then the green line shows the new check time. Trash: "Calculator moved to the trash.", "All (3) / Trash (1)", the trash list with Restore and Delete permanently (the long name wraps on four lines). Delete permanently shows the question with the full name, Delete and Cancel; Delete removed it. Keep data ticked and saved: "Saved." and the box stays ticked. Restore was not clicked by hand (covered by `screen.spec.ts`). | Keep data and the empty state look right (`scrollWidth` 390). The table shows its headings but each row shows only its name: status, inputs, lines, shortcode and problems cannot be reached. Finding 3, issue #105. |
+| Shortcode page, cart page, checkout | Shortcode page: Wall 20 × 8 gives the same four rows, working and $466.99 as the block page. A height of 99 shows "Enter a number from 1 to 40." under the field, and the button stays off. Cart (block cart) after "Add 4 items to cart": 34, 28, 10 and 1 at the products' own prices, estimated total $466.99. Checkout (block checkout): the same four lines in the order summary, total $466.99. The dev site has no payment method, so Place Order shows "There are no payment methods available" and no order was placed (needs a payment gateway; not done). | Shortcode page: one column, no sideways scroll, the working under each row, the "Enter a number" error under the field. Cart and checkout: one column, `scrollWidth` 390, the cart's quantities and total match the list. The theme's floating search button sits over the Calculate button in a full-page screenshot only; it is the theme's, not ours. |
+| Deactivate, uninstall | `wp plugin deactivate`: options and the 3 calculators stay; a page with the shortcode then shows the raw text `[performant_quantity_calculator id="21"]` to visitors, as WordPress does with any shortcode of a plugin that is off. `wp plugin uninstall --skip-delete` with Keep data ticked: the 3 calculators and `perfqty_db_version` and `perfqty_events` stay, `perfqty_state` and the Keep data setting go. A second uninstall: 0 calculators, no `perfqty_` options, all 7 products still there. The plugin was activated again afterwards. | Not applicable: WP-CLI, no screen. |
 
 Nothing moved while loading on the pages seen; nothing was slow to a noticeable degree.
 
 ## Found
 
 1. List at 390 px: quantity, price and total have no labels. Issue #101.
-2. Editor at 1280 px: tables cut off, rows very tall. Issue #102.
+2. Editor at 1280 px: tables cut off, rows very tall. Issue #102. At 390 px the whole page is 1893 px wide.
+3. Calculators screen at 390 px: headings show but each row shows only its name. Issue #105.
 
 ## Not checked
 
-The files named as not read; the screens and flows marked "Not done" above; a multisite network by hand; the page-cache and block-cart cases by hand; tax settings; a screen reader. Playwright was not run by hand-written script; the existing specs were not re-run here beyond `bin/check`.
+The files named as not read; Restore by hand; a payment and an order (the dev site has no gateway); a multisite network by hand; the page-cache and block-cart cases by hand; tax settings; a screen reader. Playwright was not run by hand-written script; the existing specs were not re-run here beyond `bin/check`.
