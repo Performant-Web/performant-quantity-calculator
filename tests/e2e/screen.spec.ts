@@ -84,4 +84,51 @@ test.describe( 'The screen at 390 px', () => {
 		await expect( row.locator( 'td.column-problems' ) ).toBeVisible();
 		await expect( row.locator( 'td.column-shortcode' ) ).toHaveAttribute( 'data-colname', 'Shortcode' );
 	} );
+
+	test( 'the trashed row reveals its hidden cells in the trash view', async ( { page } ) => {
+		const { id, status } = draftCalculator();
+		execFileSync( 'wp', [ 'post', 'delete', id ] );
+		try {
+			await page.setViewportSize( { width: 390, height: 800 } );
+			await page.goto( `${ SCREEN }&view=trash` );
+			const row = page.locator( 'tbody tr', { hasText: 'Draft calculator' } ).first();
+			await expect( row.locator( 'td.column-status' ) ).toBeHidden();
+			await row.locator( '.toggle-row' ).click();
+			await expect( row.locator( 'td.column-status' ) ).toBeVisible();
+			await expect( row.locator( 'td.column-problems' ) ).toBeVisible();
+		} finally {
+			execFileSync( 'wp', [ 'post', 'update', id, `--post_status=${ status }` ] );
+		}
+	} );
 } );
+
+test.describe( 'The screen at 1280 px', () => {
+	test.beforeAll( async () => {
+		execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) ], { stdio: 'inherit' } );
+	} );
+
+	test( 'the status, problems and shortcode show in the row without a click', async ( { page } ) => {
+		await page.setViewportSize( { width: 1280, height: 800 } );
+		await page.goto( SCREEN );
+		const row = page.locator( 'tbody tr', { hasText: 'Draft calculator' } ).first();
+		await expect( row.locator( '.toggle-row' ) ).toBeHidden();
+		await expect( row.locator( 'td.column-status' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-problems' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-shortcode' ) ).toBeVisible();
+		await expect( row.locator( 'td.column-shortcode code' ) ).toBeVisible();
+	} );
+} );
+
+/**
+ * The fixture's "Draft calculator": its id and status, from WP-CLI's JSON.
+ */
+function draftCalculator(): { id: string; status: string } {
+	const rows: { ID: number; post_status: string; post_title: string }[] = JSON.parse(
+		execFileSync( 'wp', [ 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', '--fields=ID,post_status,post_title', '--format=json' ] ).toString()
+	);
+	const row = rows.find( ( r ) => r.post_title === 'Draft calculator' );
+	if ( ! row ) {
+		throw new Error( 'The fixture has no calculator named "Draft calculator".' );
+	}
+	return { id: String( row.ID ), status: row.post_status };
+}
