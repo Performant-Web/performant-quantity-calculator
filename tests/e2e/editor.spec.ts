@@ -86,6 +86,56 @@ test.describe( 'The editor', () => {
 		await expect( page.locator( '#perfqty-shortcode' ) ).toBeVisible();
 	} );
 
+	test( 'builds a choice input and a line shown only for one answer, tests it, then publishes', async ( { page } ) => {
+		await page.goto( NEW_CALCULATOR );
+		await fillInput( page, 0, [ 'Length', 'length', 'ft', '1', '100', false, '' ] );
+		await page.getByRole( 'button', { name: 'Add input' } ).click();
+		await fillInput( page, 1, [ 'Width', 'width', 'ft', '1', '100', false, '' ] );
+		await page.getByRole( 'button', { name: 'Add input' } ).click();
+		await page.locator( '#perfqty-f-inputs-2-label' ).fill( 'Layout' );
+		await page.locator( '#perfqty-f-inputs-2-key' ).fill( 'layout' );
+		await page.locator( '#perfqty-f-inputs-2-type' ).selectOption( 'choice' );
+		await expect( page.locator( '#perfqty-f-inputs-2-min' ) ).toBeHidden();
+
+		// The first option fills the table's first row; the second is added with the keyboard.
+		await page.locator( '#perfqty-f-inputs-2-options-0-label' ).fill( 'Straight' );
+		await expect( page.locator( '#perfqty-f-inputs-2-options-0-key' ) ).toHaveValue( 'straight' );
+		await page.locator( '#perfqty-f-inputs-2-options-0-value' ).fill( '1' );
+		await page.getByRole( 'button', { name: 'Add option' } ).focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( page.locator( '#perfqty-f-inputs-2-options-1-label' ) ).toBeFocused();
+		await page.keyboard.type( 'Diagonal' );
+		await page.locator( '#perfqty-f-inputs-2-options-1-value' ).fill( '1.15' );
+		await expect( page.getByRole( 'button', { name: 'Move Straight down' } ) ).toBeVisible();
+		await page.locator( '#perfqty-f-inputs-2-default-choice' ).selectOption( 'straight' );
+
+		await fillLine( page, 0, [ 'Standard block', 'Standard block', 'length * width * layout / 5.33', 'x', true, '1' ] );
+		await page.getByRole( 'button', { name: 'Add item' } ).click();
+		await fillLine( page, 1, [ 'Corner block', 'Trim', '(length + width) * 2 / 3', '90', false, '1' ] );
+		await page.locator( '#perfqty-f-lines-1-show_if-input' ).selectOption( 'layout' );
+		await page.locator( '#perfqty-f-lines-1-show_if-input' ).locator( '..' ).getByLabel( 'Diagonal' ).check();
+
+		const panel = page.locator( '[data-perfqty-test-panel]' );
+		await panel.getByLabel( 'Length (ft)' ).fill( '12' );
+		await panel.getByLabel( 'Width (ft)' ).fill( '11' );
+		const rows = panel.locator( 'table.perfqty-list tbody tr' );
+		await expect( panel.getByLabel( 'Layout' ) ).toHaveValue( 'straight' );
+		await panel.getByRole( 'button', { name: 'Test' } ).click();
+		await expect( rows ).toHaveCount( 1 );
+		await expect( rows.first() ).toContainText( 'Standard block' );
+
+		await panel.getByLabel( 'Layout' ).selectOption( 'diagonal' );
+		await panel.getByRole( 'button', { name: 'Test' } ).click();
+		await expect( rows ).toHaveCount( 2 );
+		await expect( rows.nth( 1 ) ).toContainText( 'Trim' );
+		await expect( rows.nth( 1 ).locator( 'td' ).nth( 1 ) ).toHaveText( '16' );
+
+		await page.locator( '#publish' ).click();
+		await expect( page.locator( '#perfqty-shortcode' ) ).toBeVisible();
+		await expect( page.locator( '#perfqty-f-inputs-2-options-1-key' ) ).toHaveValue( 'diagonal' );
+		await expect( page.locator( '#perfqty-f-lines-1-show_if-input' ) ).toHaveValue( 'layout' );
+	} );
+
 	test( 'moves a row by keyboard and suggests a key from the label', async ( { page } ) => {
 		await page.goto( NEW_CALCULATOR );
 		await fillInput( page, 0, INPUTS[ 0 ] );
@@ -134,7 +184,7 @@ test.describe( 'The editor', () => {
 			expect( scroll[ 0 ] ).toBeLessThanOrEqual( scroll[ 1 ] );
 
 			if ( width === 1280 ) {
-				const rows = await page.locator( '[data-perfqty-rows="inputs"] tbody tr' ).evaluateAll( ( trs ) =>
+				const rows = await page.locator( '[data-perfqty-rows="inputs"] > tbody > tr' ).evaluateAll( ( trs ) =>
 					trs.map( ( tr ) => {
 						const tallest = Math.max( ...Array.from( tr.querySelectorAll( 'input:not([type="hidden"]), textarea' ) ).map( ( f ) => f.getBoundingClientRect().height ) );
 						return [ tr.getBoundingClientRect().height, tallest ];
@@ -145,7 +195,7 @@ test.describe( 'The editor', () => {
 				}
 			}
 			const last = page.locator( '[data-perfqty-rows="lines"] tbody tr' ).last();
-			await expect( last.getByRole( 'combobox' ) ).toBeVisible();
+			await expect( last.getByRole( 'combobox', { name: 'Search for a product' } ) ).toBeVisible();
 			await expect( last ).toContainText( 'Search for a product' );
 		} );
 	}

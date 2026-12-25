@@ -17,10 +17,14 @@ use WP_Post;
  */
 final class EditorForm {
 
+	/** The inputs-table fields a choice input does not have. */
+	private const NUMBER_ONLY = array( 'min', 'max', 'whole', 'default' );
+
 	/** The values of a blank row, which is dropped when left untouched. */
 	public const BLANK_INPUT = array(
 		'key'     => '',
 		'label'   => '',
+		'type'    => 'number',
 		'unit'    => '',
 		'min'     => '0',
 		'max'     => '100000',
@@ -70,8 +74,9 @@ final class EditorForm {
 		if ( CalculatorType::is_live( $id ) ) {
 			printf( '<p><label for="perfqty-shortcode">%s</label> <input type="text" id="perfqty-shortcode" class="code" readonly value="%s" size="40"></p>', esc_html__( 'Shortcode', 'performant-quantity-calculator-for-woocommerce' ), esc_attr( '[performant_quantity_calculator id="' . $id . '"]' ) );
 		}
-		self::table( 'inputs', __( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_INPUT, self::input_labels(), (array) ( $data['inputs'] ?? array() ), $errs );
-		self::table( 'lines', __( 'Items', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_LINE, self::line_labels(), (array) ( $data['lines'] ?? array() ), $errs );
+		$inputs = (array) ( $data['inputs'] ?? array() );
+		self::table( 'inputs', __( 'Inputs', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_INPUT, self::input_labels(), $inputs, $errs, $inputs );
+		self::table( 'lines', __( 'Items', 'performant-quantity-calculator-for-woocommerce' ), self::BLANK_LINE, self::line_labels(), (array) ( $data['lines'] ?? array() ), $errs, $inputs );
 		echo '<p>';
 		self::field( 'waste', __( 'Waste allowance (%)', 'performant-quantity-calculator-for-woocommerce' ), $data['waste'] ?? 10, $errs, 'number' );
 		echo '</p><p>';
@@ -103,8 +108,9 @@ final class EditorForm {
 	 * @param array<string,string> $labels Column labels, by field.
 	 * @param array<int, mixed>    $rows   Rows to show.
 	 * @param array<string,string> $errs   Errors, by path.
+	 * @param array<int, mixed>    $inputs The calculator's inputs, for each line's condition.
 	 */
-	private static function table( string $group, string $title, array $blank, array $labels, array $rows, array $errs ): void {
+	private static function table( string $group, string $title, array $blank, array $labels, array $rows, array $errs, array $inputs ): void {
 		echo '<h3>' . esc_html( $title ) . '</h3>';
 		if ( isset( $errs[ $group ] ) ) {
 			self::error( $group, $errs[ $group ] );
@@ -117,15 +123,48 @@ final class EditorForm {
 		$rows   = array_values( $rows );
 		$rows[] = $blank;
 		foreach ( $rows as $i => $row ) {
-			echo '<tr>';
+			$row    = is_array( $row ) ? $row : array();
+			$choice = 'inputs' === $group && 'choice' === ( $row['type'] ?? 'number' );
+			echo 'inputs' === $group ? '<tr data-perfqty-type="' . ( $choice ? 'choice' : 'number' ) . '">' : '<tr>';
 			foreach ( $labels as $field => $label ) {
-				echo '<td>';
-				self::field( "$group.$i.$field", $label, is_array( $row ) ? ( $row[ $field ] ?? '' ) : '', $errs, self::type( $field ) );
+				$cell = 'inputs' === $group ? self::input_cell( $field, $choice ) : '';
+				echo '<td' . $cell . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed strings.
+				if ( 'show_if' === $field ) {
+					EditorChoice::condition( $i, $row, $errs, $inputs );
+				} else {
+					$kind = 'type' === $field ? 'select' : self::type( $field );
+					$opts = array(
+						'choices'  => array(
+							'number' => __( 'Number', 'performant-quantity-calculator-for-woocommerce' ),
+							'choice' => __( 'Choice', 'performant-quantity-calculator-for-woocommerce' ),
+						),
+						'disabled' => $choice && in_array( $field, self::NUMBER_ONLY, true ),
+					);
+					echo 'unit' === $field ? '<div class="perfqty-number">' : '';
+					self::field( "$group.$i.$field", $label, $row[ $field ] ?? '', $errs, $kind, array( 'disabled' => $opts['disabled'] || ( $choice && 'unit' === $field ) ) + $opts );
+					echo 'unit' === $field ? '</div>' : '';
+					if ( 'unit' === $field ) {
+						EditorChoice::panel( $i, $row, $errs, $choice );
+					}
+				}
 				echo '</td>';
 			}
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * The attributes of an inputs-table cell: the options table takes the place of the number fields of a choice.
+	 *
+	 * @param string $field  Field name.
+	 * @param bool   $choice Whether the row is a choice input.
+	 */
+	private static function input_cell( string $field, bool $choice ): string {
+		if ( 'unit' === $field ) {
+			return $choice ? ' class="perfqty-unit-cell" colspan="5"' : ' class="perfqty-unit-cell"';
+		}
+		return in_array( $field, array( 'min', 'max', 'whole', 'default' ), true ) ? ' class="perfqty-number"' : '';
 	}
 
 	/**
@@ -135,29 +174,40 @@ final class EditorForm {
 	 * @param string               $label Label.
 	 * @param mixed                $value Value.
 	 * @param array<string,string> $errs  Errors, by path.
-	 * @param string               $type  text, number, textarea, checkbox or product.
+	 * @param string               $type  text, number, textarea, checkbox, select or product.
+	 * @param array<string, mixed> $opts  `choices` (value to text) of a select; `disabled`; `suffix` for an id that would repeat.
 	 */
-	private static function field( string $path, string $label, $value, array $errs, string $type ): void {
-		$id    = 'perfqty-f-' . str_replace( '.', '-', $path );
+	public static function field( string $path, string $label, $value, array $errs, string $type, array $opts = array() ): void {
+		$slug  = str_replace( '.', '-', $path ) . ( $opts['suffix'] ?? '' );
+		$id    = 'perfqty-f-' . $slug;
 		$name  = Editor::FIELD . '[' . str_replace( '.', '][', $path ) . ']';
 		$error = $errs[ $path ] ?? null;
-		$attrs = sprintf( 'id="%s" name="%s"', esc_attr( $id ), esc_attr( $name ) );
+		$attrs = sprintf( 'id="%s" name="%s"', esc_attr( $id ), esc_attr( $name ) ) . ( empty( $opts['disabled'] ) ? '' : ' disabled' );
+		if ( ! empty( $opts['suffix'] ) ) {
+			$attrs .= sprintf( ' data-perfqty-id-suffix="%s"', esc_attr( $opts['suffix'] ) );
+		}
 		if ( null !== $error ) {
-			$attrs .= sprintf( ' aria-invalid="true" aria-describedby="perfqty-err-%s"', esc_attr( str_replace( '.', '-', $path ) ) );
+			$attrs .= sprintf( ' aria-invalid="true" aria-describedby="perfqty-err-%s"', esc_attr( $slug ) );
 		}
 		printf( '<label for="%s"%s>%s</label> ', esc_attr( $id ), 'checkbox' === $type || 'product' === $type || str_contains( $path, '.' ) ? ' class="screen-reader-text"' : '', esc_html( $label ) );
 		if ( 'textarea' === $type ) {
 			printf( '<textarea %s rows="2" cols="60">%s</textarea>', $attrs, esc_textarea( self::text( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
 		} elseif ( 'checkbox' === $type ) {
 			$on = is_bool( $value ) ? $value : filter_var( $value, FILTER_VALIDATE_BOOLEAN );
-			printf( '<input type="hidden" name="%s" value="0"><input type="checkbox" %s value="1"%s>', esc_attr( $name ), $attrs, checked( $on, true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			printf( '<input type="hidden" name="%s" value="0"%s><input type="checkbox" %s value="1"%s>', esc_attr( $name ), empty( $opts['disabled'] ) ? '' : ' disabled', $attrs, checked( $on, true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		} elseif ( 'select' === $type ) {
+			printf( '<select %s>', $attrs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			foreach ( (array) ( $opts['choices'] ?? array() ) as $choice => $text ) {
+				printf( '<option value="%s"%s>%s</option>', esc_attr( (string) $choice ), selected( self::text( $value ), (string) $choice, false ), esc_html( (string) $text ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo '</select>';
 		} elseif ( 'product' === $type ) {
 			self::product_select( $attrs, (int) $value );
 		} else {
 			printf( '<input type="text" %s value="%s"%s>', $attrs, esc_attr( self::text( $value ) ), 'number' === $type ? ' inputmode="decimal"' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		if ( null !== $error ) {
-			self::error( str_replace( '.', '-', $path ), $error );
+			self::error( $slug, $error );
 		}
 	}
 
@@ -179,7 +229,7 @@ final class EditorForm {
 	 * @param string $slug  Error id suffix.
 	 * @param string $error Message.
 	 */
-	private static function error( string $slug, string $error ): void {
+	public static function error( string $slug, string $error ): void {
 		// error-message is WordPress's own error text colour (wp-admin/css/common.css), so the screen stays native.
 		printf( '<p class="error-message" id="perfqty-err-%s">%s</p>', esc_attr( $slug ), esc_html( $error ) );
 	}
@@ -189,7 +239,7 @@ final class EditorForm {
 	 *
 	 * @param mixed $value Value.
 	 */
-	private static function text( $value ): string {
+	public static function text( $value ): string {
 		return is_scalar( $value ) ? (string) $value : '';
 	}
 
@@ -214,6 +264,7 @@ final class EditorForm {
 		return array(
 			'key'     => __( 'Key', 'performant-quantity-calculator-for-woocommerce' ),
 			'label'   => __( 'Label', 'performant-quantity-calculator-for-woocommerce' ),
+			'type'    => __( 'Type', 'performant-quantity-calculator-for-woocommerce' ),
 			'unit'    => __( 'Unit', 'performant-quantity-calculator-for-woocommerce' ),
 			'min'     => __( 'Smallest', 'performant-quantity-calculator-for-woocommerce' ),
 			'max'     => __( 'Largest', 'performant-quantity-calculator-for-woocommerce' ),
@@ -236,6 +287,7 @@ final class EditorForm {
 			'waste'      => __( 'Add waste', 'performant-quantity-calculator-for-woocommerce' ),
 			'multiple'   => __( 'Sold in multiples of', 'performant-quantity-calculator-for-woocommerce' ),
 			'explain'    => __( 'Explanation', 'performant-quantity-calculator-for-woocommerce' ),
+			'show_if'    => __( 'Show only when', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 	}
 }

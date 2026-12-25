@@ -2,7 +2,7 @@
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
-/* global drawList */
+/* global drawList, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
 const perfqtySettings = window.perfqtyEditor;
 const perfqtyReserved = [
 	'ceil',
@@ -23,6 +23,17 @@ function perfqtyRows( group ) {
 	);
 }
 
+// A field's id from its name: perfqty[inputs][0][key] is perfqty-f-inputs-0-key.
+function perfqtyIdFromName( name ) {
+	return (
+		'perfqty-f-' +
+		name
+			.replace( /^perfqty\[/, '' )
+			.replace( /\]$/, '' )
+			.replace( /\]\[/g, '-' )
+	);
+}
+
 function perfqtyFieldName( field ) {
 	const match = /\]\[([a-z_]+)\]$/.exec( field.name );
 	return match ? match[ 1 ] : '';
@@ -39,8 +50,15 @@ function perfqtyValue( field ) {
 function perfqtyRowData( row ) {
 	const data = {};
 	row.querySelectorAll( '[name^="perfqty["]' ).forEach( ( field ) => {
-		data[ perfqtyFieldName( field ) ] = perfqtyValue( field );
+		// The options table and the condition's boxes are read by editor-choice.js.
+		if (
+			! field.disabled &&
+			/^perfqty\[[a-z]+\]\[\d+\]\[[a-z_]+\]$/.test( field.name )
+		) {
+			data[ perfqtyFieldName( field ) ] = perfqtyValue( field );
+		}
 	} );
+	perfqtyChoiceExtra( row, data );
 	return data;
 }
 
@@ -78,29 +96,34 @@ function perfqtyRenumber( group ) {
 				'$1[' + i + ']'
 			);
 			if ( field.id ) {
-				const fieldName = perfqtyFieldName( field );
-				const id = 'perfqty-f-' + group + '-' + i + '-' + fieldName;
+				const id =
+					perfqtyIdFromName( field.name ) +
+					( field.dataset.perfqtyIdSuffix ?? '' );
 				row.querySelectorAll( 'label[for="' + field.id + '"]' ).forEach(
 					( label ) => ( label.htmlFor = id )
 				);
 				field.id = id;
 			}
 		} );
-		row.querySelectorAll( '[data-perfqty-action]' ).forEach( ( button ) => {
-			const text = perfqtySettings.labels[ button.dataset.perfqtyAction ];
-			button.setAttribute(
-				'aria-label',
-				text
-					.replace( '%1$s', singular )
-					.replace( '%2$d', String( i + 1 ) )
-			);
-		} );
-		// Not `disabled`: a disabled button would drop the focus of a row moved to an end.
-		row.querySelector( '[data-perfqty-action="up"]' ).setAttribute(
-			'aria-disabled',
-			String( i === 0 )
+		row.querySelectorAll( ':scope > td > [data-perfqty-action]' ).forEach(
+			( button ) => {
+				const text =
+					perfqtySettings.labels[ button.dataset.perfqtyAction ];
+				button.setAttribute(
+					'aria-label',
+					text
+						.replace( '%1$s', singular )
+						.replace( '%2$d', String( i + 1 ) )
+				);
+			}
 		);
-		row.querySelector( '[data-perfqty-action="down"]' ).setAttribute(
+		// Not `disabled`: a disabled button would drop the focus of a row moved to an end.
+		row.querySelector(
+			':scope > td > [data-perfqty-action="up"]'
+		).setAttribute( 'aria-disabled', String( i === 0 ) );
+		row.querySelector(
+			':scope > td > [data-perfqty-action="down"]'
+		).setAttribute(
 			'aria-disabled',
 			String( i === perfqtyRows( group ).length - 1 )
 		);
@@ -182,8 +205,10 @@ function perfqtyBlankRow( template, group ) {
 			perfqtySettings.blank[ group ][ perfqtyFieldName( field ) ];
 		if ( field.type === 'checkbox' ) {
 			field.checked = blank === '1';
-		} else if ( field.tagName === 'SELECT' ) {
+		} else if ( field.classList.contains( 'wc-product-search' ) ) {
 			field.textContent = '';
+		} else if ( field.tagName === 'SELECT' ) {
+			field.selectedIndex = 0;
 		} else if ( blank !== undefined ) {
 			field.value = blank;
 		}
@@ -225,6 +250,7 @@ function perfqtySetupRows( group ) {
 		perfqtyAddButtons( row );
 		table.tBodies[ 0 ].appendChild( row );
 		perfqtyRenumber( group );
+		perfqtyChoiceRowAdded( group, row );
 		window.jQuery( document.body ).trigger( 'wc-enhanced-select-init' );
 		row.querySelector( 'input[type="text"], select' )?.focus();
 		perfqtyRebuildTestFields();
@@ -237,7 +263,7 @@ function perfqtySetupRows( group ) {
 
 /* ---- Key suggestions ---- */
 
-function perfqtySuggest( label, taken ) {
+function perfqtySuggest( label, taken, reserved = perfqtyReserved ) {
 	let key = label
 		.toLowerCase()
 		.replace( /[^a-z0-9]+/g, '_' )
@@ -252,7 +278,7 @@ function perfqtySuggest( label, taken ) {
 	let candidate = key;
 	for (
 		let n = 2;
-		taken.includes( candidate ) || perfqtyReserved.includes( candidate );
+		taken.includes( candidate ) || reserved.includes( candidate );
 		n++
 	) {
 		const suffix = '_' + n;
@@ -266,6 +292,7 @@ function perfqtyOnLabelInput( event ) {
 	const row = field.closest( 'tr' );
 	if (
 		! row ||
+		row.hasAttribute( 'data-perfqty-option-row' ) ||
 		perfqtyFieldName( field ) !== 'label' ||
 		! row.closest( '[data-perfqty-rows="inputs"]' )
 	) {
@@ -291,11 +318,12 @@ function perfqtyOnLabelInput( event ) {
 const perfqtyPanel = { typed: {}, fields: null, results: null };
 
 function perfqtyRebuildTestFields() {
+	perfqtyRebuildChoices();
 	if ( ! perfqtyPanel.fields ) {
 		return;
 	}
 	perfqtyPanel.fields
-		.querySelectorAll( 'input' )
+		.querySelectorAll( 'input, select' )
 		.forEach(
 			( input ) =>
 				( perfqtyPanel.typed[ input.dataset.key ] = input.value )
@@ -308,12 +336,19 @@ function perfqtyRebuildTestFields() {
 		}
 		const wrap = document.createElement( 'p' );
 		const label = document.createElement( 'label' );
-		const input = document.createElement( 'input' );
-		input.type = 'text';
-		input.inputMode = 'decimal';
+		const input =
+			data.type === 'choice'
+				? perfqtyChoiceControl( row, perfqtyPanel.typed[ data.key ] )
+				: document.createElement( 'input' );
+		if ( data.type !== 'choice' ) {
+			input.type = 'text';
+			input.inputMode = 'decimal';
+		}
 		input.id = 'perfqty-test-' + i;
 		input.dataset.key = data.key;
-		input.value = perfqtyPanel.typed[ data.key ] ?? '';
+		if ( data.type !== 'choice' ) {
+			input.value = perfqtyPanel.typed[ data.key ] ?? '';
+		}
 		label.htmlFor = input.id;
 		label.textContent =
 			( data.label || data.key ) +
@@ -386,10 +421,12 @@ function perfqtyShowError( error ) {
 
 function perfqtyRunTest() {
 	const inputs = {};
-	perfqtyPanel.fields.querySelectorAll( 'input' ).forEach( ( input ) => {
-		inputs[ input.dataset.key ] = input.value;
-		perfqtyPanel.typed[ input.dataset.key ] = input.value;
-	} );
+	perfqtyPanel.fields
+		.querySelectorAll( 'input, select' )
+		.forEach( ( input ) => {
+			inputs[ input.dataset.key ] = input.value;
+			perfqtyPanel.typed[ input.dataset.key ] = input.value;
+		} );
 	perfqtyPanel.fields
 		.querySelectorAll( '[data-error-for]' )
 		.forEach( ( span ) => ( span.textContent = '' ) );
@@ -431,6 +468,7 @@ if (
 ) {
 	perfqtySetupRows( 'inputs' );
 	perfqtySetupRows( 'lines' );
+	perfqtyChoiceSetup();
 	perfqtySetupPanel();
 	document.addEventListener( 'input', perfqtyOnLabelInput );
 	document.addEventListener( 'change', ( event ) => {

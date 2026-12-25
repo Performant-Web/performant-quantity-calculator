@@ -27,7 +27,7 @@
 }
 
 /* The checkbox columns and the row-button column. */
-#perfqty-calculator [data-perfqty-rows="inputs"] :is(th, td):nth-child(6),
+#perfqty-calculator [data-perfqty-rows="inputs"] :is(th, td):nth-child(7),
 #perfqty-calculator [data-perfqty-rows="lines"] :is(th, td):nth-child(4) {
 	inline-size: 6em;
 }
@@ -94,5 +94,74 @@
 @media screen and (max-width: 782px) {
 	#perfqty-calculator [data-perfqty-rows] td:last-child {
 		white-space: normal;
+	}
+}
+
+/* Choice inputs (SPEC §8 F10): the options table takes the place of the number fields; the box shows what the Type says. */
+#perfqty-calculator tr[data-perfqty-type="choice"] .perfqty-number,
+#perfqty-calculator tr[data-perfqty-type="number"] .perfqty-choice {
+	display: none;
+}
+
+#perfqty-calculator .perfqty-options {
+	table-layout: fixed;
+	inline-size: 100%;
+}
+
+#perfqty-calculator .perfqty-options td:last-child {
+	inline-size: 16em;
+}
+
+#perfqty-calculator .perfqty-choice .perfqty-scroll {
+	overflow-x: auto;
+}
+
+#perfqty-calculator .perfqty-choice p.perfqty-default {
+	margin-block: 8px 0;
+}
+
+#perfqty-calculator .perfqty-default label.screen-reader-text {
+	position: static;
+	display: inline-block;
+	clip-path: none;
+	block-size: auto;
+	inline-size: auto;
+	margin: 0 4px 0 0;
+	overflow: visible;
+	font-weight: 600;
+}
+
+#perfqty-calculator .perfqty-default select {
+	inline-size: auto;
+}
+
+#perfqty-calculator [data-perfqty-condition] fieldset {
+	margin: 4px 0 0;
+	padding: 0;
+	border: 0;
+}
+
+#perfqty-calculator [data-perfqty-condition] fieldset label {
+	display: inline-block;
+	margin-inline-end: 8px;
+}
+
+@media screen and (max-width: 782px) {
+	/* Stacked: the options table is its own stack, a card per option. */
+	#perfqty-calculator .perfqty-options {
+		display: block;
+	}
+
+	#perfqty-calculator .perfqty-options thead {
+		display: none;
+	}
+
+	#perfqty-calculator .perfqty-options :is(tbody, tr, td) {
+		display: block;
+		inline-size: auto;
+	}
+
+	#perfqty-calculator .perfqty-options td:last-child {
+		inline-size: auto;
 	}
 }
