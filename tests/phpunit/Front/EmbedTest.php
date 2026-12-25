@@ -165,4 +165,55 @@ class EmbedTest extends WP_UnitTestCase {
 		Embed::render( $id );
 		$this->assertFalse( $loaded );
 	}
+
+	public function test_floor_choice_is_a_labelled_select_with_keys_only() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$html  = Embed::render( $floor['calculator'] );
+		$this->assertSame( 3, substr_count( $html, '<label for=' ) );
+		$this->assertMatchesRegularExpression( '/<label for="(perfqty-\d+-layout)">Layout<\/label>.*?<select id="\1" name="layout">/', $html );
+		$this->assertStringContainsString( '<option value="straight" selected=\'selected\'>Straight</option><option value="diagonal">Diagonal</option>', $html );
+		$this->assertStringNotContainsString( '1.15', $html );
+		$this->assertStringNotContainsString( 'Choose…', $html );
+		$this->assertStringNotContainsString( 'product', $html );
+		$this->assertStringNotContainsString( 'price', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<select[^>]*data-(min|max|whole|step)/', $html );
+	}
+
+	public function test_a_choice_without_a_default_starts_with_choose() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$def   = \Performant\QuantityCalculator\Definition::load( $floor['calculator'] );
+		foreach ( $def['inputs'] as $k => $input ) {
+			if ( 'layout' === $input['key'] ) {
+				$def['inputs'][ $k ]['default'] = null;
+			}
+		}
+		$checked = \Performant\QuantityCalculator\Definition::check( $def );
+		$this->assertTrue( ! empty( $checked['ok'] ) );
+		\Performant\QuantityCalculator\Definition::store( $floor['calculator'], $checked['definition'] );
+		$html = Embed::render( $floor['calculator'] );
+		$this->assertStringContainsString( '<option value="" selected>Choose…</option><option value="straight">Straight</option>', $html );
+	}
+
+	public function test_floor_page_budget_and_no_product_load() {
+		global $wpdb;
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$id    = $floor['calculator'];
+		clean_post_cache( $id );
+		$before = $wpdb->num_queries;
+		Embed::render( $id );
+		$this->assertLessThanOrEqual( 3, $wpdb->num_queries - $before, implode( "\n", array_slice( array_column( (array) $wpdb->queries, 0 ), $before ) ) );
+		$loaded = false;
+		add_filter(
+			'woocommerce_product_object_query_args',
+			static function ( $a ) use ( &$loaded ) {
+				$loaded = true;
+				return $a;
+			}
+		);
+		Embed::render( $id );
+		$this->assertFalse( $loaded );
+	}
 }

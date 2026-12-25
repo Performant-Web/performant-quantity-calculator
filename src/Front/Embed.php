@@ -176,6 +176,7 @@ final class Embed {
 			'notAdded'     => __( 'Not added:', 'performant-quantity-calculator-for-woocommerce' ),
 			'nothingToAdd' => __( 'None of these items can be added to the cart.', 'performant-quantity-calculator-for-woocommerce' ),
 			'viewCart'     => __( 'View cart', 'performant-quantity-calculator-for-woocommerce' ),
+			'choose'       => __( 'Choose…', 'performant-quantity-calculator-for-woocommerce' ),
 			'noscript'     => __( 'This calculator needs JavaScript.', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 		/**
@@ -230,16 +231,10 @@ final class Embed {
 	 * @param int                  $n     The form's number on the page.
 	 */
 	private static function field( array $input, int $n ): string {
-		$key     = (string) $input['key'];
-		$id      = 'perfqty-' . $n . '-' . $key;
-		$help    = (string) ( $input['help'] ?? '' );
-		$default = $input['default'] ?? null;
-		$html    = '<div class="perfqty-field"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) $input['label'] ) . '</label><span class="perfqty-control">';
-		$html   .= '<input type="number" inputmode="decimal" id="' . esc_attr( $id ) . '" name="' . esc_attr( $key ) . '"';
-		$html   .= ' value="' . esc_attr( null === $default ? '' : (string) $default ) . '"';
-		$html   .= ' data-min="' . esc_attr( (string) $input['min'] ) . '" data-max="' . esc_attr( (string) $input['max'] ) . '" data-whole="' . ( ! empty( $input['whole'] ) ? '1' : '0' ) . '"';
-		$html   .= '' !== $help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '';
-		$html   .= '>';
+		$id    = 'perfqty-' . $n . '-' . (string) $input['key'];
+		$help  = (string) ( $input['help'] ?? '' );
+		$html  = '<div class="perfqty-field"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) $input['label'] ) . '</label><span class="perfqty-control">';
+		$html .= 'choice' === ( $input['type'] ?? '' ) ? self::select( $input, $id, '' !== $help ) : self::number( $input, $id, '' !== $help );
 		if ( '' !== (string) ( $input['unit'] ?? '' ) ) {
 			$html .= '<span class="perfqty-unit">' . esc_html( (string) $input['unit'] ) . '</span>';
 		}
@@ -248,5 +243,43 @@ final class Embed {
 			$html .= '<small class="perfqty-help" id="' . esc_attr( $id ) . '-help">' . esc_html( $help ) . '</small>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * A number input. Its limits are data attributes the script turns into min, max and step.
+	 *
+	 * @param array<string, mixed> $input    Normalised input.
+	 * @param string               $id       Field id.
+	 * @param bool                 $has_help Whether a help line follows.
+	 */
+	private static function number( array $input, string $id, bool $has_help ): string {
+		$default = $input['default'] ?? null;
+		$html    = '<input type="number" inputmode="decimal" id="' . esc_attr( $id ) . '" name="' . esc_attr( (string) $input['key'] ) . '"';
+		$html   .= ' value="' . esc_attr( null === $default ? '' : (string) $default ) . '"';
+		$html   .= ' data-min="' . esc_attr( (string) $input['min'] ) . '" data-max="' . esc_attr( (string) $input['max'] ) . '" data-whole="' . ( ! empty( $input['whole'] ) ? '1' : '0' ) . '"';
+		$html   .= $has_help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '';
+		return $html . '>';
+	}
+
+	/**
+	 * A choice input's drop-down: option keys as values, never the numbers behind them (F10).
+	 *
+	 * @param array<string, mixed> $input    Normalised input.
+	 * @param string               $id       Field id.
+	 * @param bool                 $has_help Whether a help line follows.
+	 */
+	private static function select( array $input, string $id, bool $has_help ): string {
+		$default = (string) ( $input['default'] ?? '' );
+		$html    = '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( (string) $input['key'] ) . '"';
+		$html   .= $has_help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '';
+		$html   .= '>';
+		if ( '' === $default ) {
+			$html .= '<option value="" selected>' . esc_html( self::labels()['choose'] ) . '</option>';
+		}
+		foreach ( (array) $input['options'] as $option ) {
+			$key   = (string) $option['key'];
+			$html .= '<option value="' . esc_attr( $key ) . '"' . selected( $default, $key, false ) . '>' . esc_html( (string) $option['label'] ) . '</option>';
+		}
+		return $html . '</select>';
 	}
 }

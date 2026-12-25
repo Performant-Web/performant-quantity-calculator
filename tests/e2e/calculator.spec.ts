@@ -17,6 +17,7 @@ async function fillWall( page: Page, values: Record<string, string> ) {
 	}
 }
 
+const seedFloor = () => wp( 'eval-file', path.join( __dirname, 'fixtures/seed-floor.php' ) );
 const seedSale = () => wp( 'eval-file', path.join( __dirname, 'fixtures/seed-sale.php' ) );
 
 const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' };
@@ -104,6 +105,7 @@ test.describe( 'The list on a page', () => {
 
 		test.beforeEach( () => {
 			seed();
+			seedFloor();
 			pageCache( 'on' );
 		} );
 		test.afterEach( () => pageCache( 'off' ) );
@@ -122,6 +124,22 @@ test.describe( 'The list on a page', () => {
 			await expect( page.getByLabel( 'Corners' ) ).toHaveValue( '4' );
 			await page.getByLabel( 'Wall depth' ).fill( '2' );
 			await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		} );
+
+		test( 'a drop-down cached before an option was added is redrawn with it', async ( { page, requestUtils } ) => {
+			const link = await pageLink( requestUtils, 'Floor estimate with calculator' );
+			await page.goto( link );
+			await expect( page.getByLabel( 'Layout' ) ).toBeVisible();
+			wp( 'eval-file', path.join( __dirname, 'fixtures/change-floor.php' ) );
+			await page.goto( link );
+			await expect( page.getByLabel( 'Layout' ).locator( 'option' ) ).toHaveCount( 2 );
+			await page.getByLabel( 'Length' ).fill( '10' );
+			await page.getByLabel( 'Width' ).fill( '12' );
+			await expect( page.getByLabel( 'Layout' ).locator( 'option' ) ).toHaveCount( 3 );
+			await expect( page.getByText( 'This calculator has been updated. Check your measurements, then press Calculate.' ) ).toBeVisible();
+			await expect( page.getByLabel( 'Length' ) ).toHaveValue( '10' );
+			await expect( page.getByLabel( 'Width' ) ).toHaveValue( '12' );
+			await expect( page.getByLabel( 'Layout' ) ).toHaveValue( 'straight' );
 		} );
 
 		test( 'a cached copy gets the new quantities and note with no message', async ( { page, requestUtils } ) => {
@@ -159,5 +177,29 @@ test.describe( 'The saving on sale items', () => {
 		await expect( page.locator( '.perfqty-list' ) ).toBeVisible();
 		await expect( page.locator( '.perfqty-list del' ) ).toHaveCount( 0 );
 		await expect( page.locator( '.perfqty-saving' ) ).toHaveCount( 0 );
+	} );
+} );
+
+test.describe( 'A choice input on a page', () => {
+	test.beforeAll( seedFloor );
+	test.afterAll( seedFloor );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'choosing Diagonal after Straight adds the Trim row after one request', async ( { page, requestUtils } ) => {
+		const requests: string[] = [];
+		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1' ) && requests.push( r.url() ) );
+		await page.goto( await pageLink( requestUtils, 'Floor estimate with calculator' ) );
+		await page.getByLabel( 'Length' ).fill( '10' );
+		await page.getByLabel( 'Width' ).fill( '12' );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 2 );
+		await expect( page.getByRole( 'cell', { name: 'Trim' } ) ).toHaveCount( 0 );
+		requests.length = 0;
+		await page.getByLabel( 'Layout' ).selectOption( 'diagonal' );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 3 );
+		await expect( page.getByRole( 'cell', { name: 'Trim' } ) ).toHaveCount( 1 );
+		expect( requests ).toHaveLength( 1 );
 	} );
 } );
