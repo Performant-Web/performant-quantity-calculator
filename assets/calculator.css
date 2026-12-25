@@ -24,4 +24,5 @@
 .perfqty-results table,.perfqty-results thead,.perfqty-results tbody,.perfqty-results tr,.perfqty-results th,.perfqty-results td{display:block;width:100%}
 .perfqty-results thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
 .perfqty-results tr{margin-block-end:1em;border-block-end:1px solid currentcolor}
+.perfqty-results td[data-label]::before{content:attr(data-label) " ";font-weight:bold}
 }
