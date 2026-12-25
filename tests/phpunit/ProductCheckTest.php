@@ -69,7 +69,7 @@ class ProductCheckTest extends WP_UnitTestCase {
 		$this->assertSame( 4, $check->addable( $rows ) );
 		$this->assertSame( wc_price( 592.99 ), $check->total_html( $rows ) );
 		$this->assertSame(
-			array( 'line', 'label', 'url', 'quantity', 'explain', 'working', 'state', 'state_text', 'price_html', 'total_html' ),
+			array( 'line', 'label', 'url', 'quantity', 'explain', 'working', 'state', 'state_text', 'price_html', 'total_html', 'regular_total_html', 'saving_html' ),
 			array_keys( $rows[0] )
 		);
 		$this->assertSame( wc_price( 4.5 ), $rows[0]['price_html'] );

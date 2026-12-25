@@ -37,6 +37,13 @@ final class ProductCheck {
 	private array $line_products = array();
 
 	/**
+	 * Saving of each ok row by line, for saving_html() (SPEC §8 F9).
+	 *
+	 * @var array<int, float>
+	 */
+	private array $line_savings = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param callable|null $load Loads a product by id; defaults to wc_get_product().
@@ -101,6 +108,19 @@ final class ProductCheck {
 	}
 
 	/**
+	 * The list's saving on sale items, empty when there is none (F9).
+	 *
+	 * @param array<int, array<string, mixed>> $rows Rows from rows().
+	 */
+	public function saving_html( array $rows ): string {
+		$savings = array();
+		foreach ( $this->ok_rows( $rows ) as $row ) {
+			$savings[] = $this->line_savings[ (int) $row['line'] ] ?? 0.0;
+		}
+		return Savings::list_html( $savings );
+	}
+
+	/**
 	 * The rows in the ok state.
 	 *
 	 * @param array<int, array<string, mixed>> $rows Rows.
@@ -132,18 +152,23 @@ final class ProductCheck {
 		}
 		$ok                           = $product && 'ok' === $state;
 		$this->line_products[ $line ] = $id;
+		$amounts                      = $ok ? Savings::row( $product, $quantity ) : null;
+		$this->line_savings[ $line ]  = $amounts['saving'] ?? 0.0;
 
-		return array(
-			'line'       => $line,
-			'label'      => $label,
-			'url'        => $product && 'unavailable' !== $state ? (string) $product->get_permalink() : '',
-			'quantity'   => $quantity,
-			'explain'    => (string) ( $calc['explain'] ?? '' ),
-			'working'    => (string) ( $calc['working'] ?? '' ),
-			'state'      => $state,
-			'state_text' => $this->state_text( $state, $product ),
-			'price_html' => $ok ? wc_price( wc_get_price_to_display( $product ) ) : '',
-			'total_html' => $ok ? wc_price( wc_get_price_to_display( $product, array( 'qty' => $quantity ) ) ) : '',
+		return array_merge(
+			array(
+				'line'       => $line,
+				'label'      => $label,
+				'url'        => $product && 'unavailable' !== $state ? (string) $product->get_permalink() : '',
+				'quantity'   => $quantity,
+				'explain'    => (string) ( $calc['explain'] ?? '' ),
+				'working'    => (string) ( $calc['working'] ?? '' ),
+				'state'      => $state,
+				'state_text' => $this->state_text( $state, $product ),
+				'price_html' => $ok ? wc_price( wc_get_price_to_display( $product ) ) : '',
+				'total_html' => $ok ? wc_price( wc_get_price_to_display( $product, array( 'qty' => $quantity ) ) ) : '',
+			),
+			Savings::fields( $amounts )
 		);
 	}
 

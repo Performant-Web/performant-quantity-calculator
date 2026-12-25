@@ -51,6 +51,22 @@ function perfqtyItem( row ) {
 	return cell;
 }
 
+// A row with a saving shows the struck regular total, then the total (F9); a row without one is as in v0.1.
+function perfqtyTotalCell( tr, row, labels ) {
+	if ( ! row.regular_total_html ) {
+		perfqtyCell( tr, labels.total, row.total_html );
+		return;
+	}
+	const cell = perfqtyCell( tr, labels.total, row.total_html );
+	const del = perfqtyEl( 'del' );
+	del.appendChild(
+		perfqtyEl( 'span', labels.regularTotal + ' ', 'screen-reader-text' )
+	);
+	del.appendChild( perfqtyEl( 'span' ) ).innerHTML = row.regular_total_html;
+	cell.insertBefore( del, cell.firstChild );
+	cell.insertBefore( document.createTextNode( ' ' ), del.nextSibling );
+}
+
 function perfqtyTable( rows, labels ) {
 	const table = perfqtyEl( 'table', '', 'perfqty-list' );
 	const head = table.createTHead().insertRow();
@@ -66,7 +82,7 @@ function perfqtyTable( rows, labels ) {
 		perfqtyCell( tr, labels.quantity, '', String( row.quantity ) );
 		if ( row.state === 'ok' ) {
 			perfqtyCell( tr, labels.price, row.price_html );
-			perfqtyCell( tr, labels.total, row.total_html );
+			perfqtyTotalCell( tr, row, labels );
 		} else {
 			perfqtyCell( tr, labels.price, '', row.state_text );
 			perfqtyCell( tr, labels.total, '', '' );
@@ -87,6 +103,15 @@ function drawList( region, answer, labels ) {
 			answer.total_html || '';
 		total.appendChild( document.createTextNode( '. ' + labels.delivery ) );
 		region.appendChild( total );
+		if ( answer.saving_html && labels.save ) {
+			const parts = labels.save.split( '%s' );
+			const save = perfqtyEl( 'p', '', 'perfqty-saving' );
+			save.appendChild( document.createTextNode( parts[ 0 ] ) );
+			save.appendChild( perfqtyEl( 'span' ) ).innerHTML =
+				answer.saving_html;
+			save.appendChild( document.createTextNode( parts[ 1 ] || '' ) );
+			region.appendChild( save );
+		}
 	} else {
 		region.appendChild( perfqtyEl( 'p', labels.nothing ) );
 	}
@@ -107,6 +132,8 @@ function perfqtyListLabels( labels ) {
 		price: labels.price,
 		total: labels.total,
 		nothing: labels.nothing,
+		regularTotal: labels.regularTotal,
+		save: labels.save,
 		estimated: parts[ 0 ].trim(),
 		delivery: ( parts[ 1 ] || '' ).replace( /^\.\s*/, '' ),
 	};

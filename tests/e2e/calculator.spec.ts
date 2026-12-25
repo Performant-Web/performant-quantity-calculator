@@ -17,6 +17,8 @@ async function fillWall( page: Page, values: Record<string, string> ) {
 	}
 }
 
+const seedSale = () => wp( 'eval-file', path.join( __dirname, 'fixtures/seed-sale.php' ) );
+
 const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' };
 
 test.describe( 'The list on a page', () => {
@@ -131,5 +133,31 @@ test.describe( 'The list on a page', () => {
 			await expect( page.getByText( 'Updated note.' ) ).toBeVisible();
 			await expect( page.getByText( 'This calculator has been updated' ) ).toHaveCount( 0 );
 		} );
+	} );
+} );
+
+test.describe( 'The saving on sale items', () => {
+	test.beforeAll( seedSale );
+	test.afterAll( seed );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'a row on sale shows the struck regular total and "You save"; a list without a sale shows neither', async ( { page, requestUtils } ) => {
+		await page.goto( await pageLink( requestUtils, 'Sale estimate' ) );
+		await page.getByLabel( 'Count', { exact: true } ).fill( '16' );
+		await page.getByRole( 'button', { name: 'Calculate' } ).click();
+		await expect( page.locator( '.perfqty-list del' ) ).toContainText( '$160.00' );
+		await expect( page.locator( '.perfqty-list del' ) ).toContainText( 'Regular total:' );
+		await expect( page.locator( '.perfqty-list td' ).filter( { hasText: '$120.00' } ) ).toHaveCount( 1 );
+		await expect( page.locator( '.perfqty-saving' ) ).toHaveText( 'You save $40.00.' );
+
+		await page.goto( await pageLink( requestUtils, 'Full price estimate' ) );
+		await page.getByLabel( 'Count', { exact: true } ).fill( '16' );
+		await page.getByRole( 'button', { name: 'Calculate' } ).click();
+		await expect( page.locator( '.perfqty-list' ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-list del' ) ).toHaveCount( 0 );
+		await expect( page.locator( '.perfqty-saving' ) ).toHaveCount( 0 );
 	} );
 } );

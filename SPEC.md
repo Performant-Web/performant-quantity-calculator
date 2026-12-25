@@ -488,12 +488,12 @@ The copy is a new post of type `perfqty_calc`, status `draft`, titled "Copy of <
 For an `ok` row (and, from F12, a ticked `ok` sample) whose product `is_on_sale()` and has a regular price, `regular_total_html` is `wc_price( wc_get_price_to_display( $product, [ 'price' => regular price, 'qty' => quantity ] ) )` and `saving_html` is the difference from the row's total, each amount first rounded to the shop's price decimals. For every other row both are empty. The list's `saving_html` is the sum of the rows' savings, empty when it is zero. So both follow the shop's setting for showing prices with or without tax, a scheduled sale starts and ends at the time of the request, and a variation uses its own prices. A saving is only shown: no quantity, price, total or cart item is changed by it (Must never 3).
 
 What the shopper sees: in a row that has a saving, the total cell shows the regular total struck through (preceded by the visually hidden words "Regular total:") and then the total; under "Estimated total: …" comes "You save <saving>." A row without a saving, and a list without any, look as in v0.1 (no empty element). Rows that are not `ok` show no saving. Empty and error states: none of its own; permissions as F4.
-- [ ] Given Sale brick (regular 10.00, sale 7.50) in a row of 16, then the row shows the regular total $160.00 struck through, the total $120.00, and the list says "You save $40.00."
-- [ ] Given a list with no product on sale, then no regular total, no "You save" line and no empty element are in the page, and the answer's three fields are empty strings.
-- [ ] Given prices shown including a 10% tax, then each regular total, total and saving is a tax-inclusive amount, and the saving is the difference of the two amounts shown.
-- [ ] Given a sale that ends between two requests, or one that starts in the future, then the list has no saving.
-- [ ] Given a row that is not `ok` and on sale, then it shows no saving and adds nothing to the list's saving.
-- [ ] Given any list, then the estimated total, quantities and cart items are exactly what they are with the sale prices alone.
+- [x] Given Sale brick (regular 10.00, sale 7.50) in a row of 16, then the row shows the regular total $160.00 struck through, the total $120.00, and the list says "You save $40.00."
+- [x] Given a list with no product on sale, then no regular total, no "You save" line and no empty element are in the page, and the answer's three fields are empty strings.
+- [x] Given prices shown including a 10% tax, then each regular total, total and saving is a tax-inclusive amount, and the saving is the difference of the two amounts shown.
+- [x] Given a sale that ends between two requests, or one that starts in the future, then the list has no saving.
+- [x] Given a row that is not `ok` and on sale, then it shows no saving and adds nothing to the list's saving.
+- [x] Given any list, then the estimated total, quantities and cart items are exactly what they are with the sale prices alone.
 
 **F10 Choice inputs, and lines that appear only for some answers.** Code: `Definition` (the rules), `Inputs` (the typed choice), `Conditions` (whether a line is shown), `Calculation` (step 0), `Formula\Working` (the leading part), `Admin\EditorForm` and `assets/src/editor.js` (the fields), `Front\Embed` and `assets/calculator.js` (the drop-down).
 
