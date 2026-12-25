@@ -80,6 +80,10 @@ test.describe( 'Permissions (F6)', () => {
 		expect( ( await s.api.post( `${ API }/preview`, { headers, ...preview() } ) ).status() ).toBe( 403 );
 		expect( ( await s.api.post( `${ API }/calculate`, { headers, ...calc() } ) ).status() ).toBe( 200 );
 		expect( ( await s.api.post( `${ API }/cart`, { headers, ...calc() } ) ).status() ).toBe( 200 );
+		const before = wp( 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', '--format=count' );
+		const nonce = wp( 'eval', `echo wp_create_nonce( 'perfqty_copy_${ calculator }' );` ); // A forged link: even a valid nonce is not enough without the capability.
+		expect( ( await s.page.goto( `${ SCREEN }&perfqty_action=copy&id=${ calculator }&_wpnonce=${ nonce }` ) )?.status(), 'copy' ).toBe( 403 );
+		expect( wp( 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', '--format=count' ) ).toBe( before );
 		await s.close();
 	} );
 

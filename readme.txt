@@ -92,6 +92,7 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 
 = 0.1.0 =
 * In development.
+* Copy on the list makes a draft copy of a calculator with its saved definition, checks its products, and opens it for editing.
 * A row on sale shows its regular total struck through, and a list with a saving says "You save" the amount; prices are never changed.
 * The calculator editor's Inputs and Items tables fit the screen at 1280 px and on a phone, and the empty last item shows the product search.
 * Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.
