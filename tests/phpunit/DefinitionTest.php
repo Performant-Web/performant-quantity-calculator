@@ -316,4 +316,123 @@ class DefinitionTest extends WP_UnitTestCase {
 		$this->assertSame( '', get_post_meta( $id, CalculatorType::META_DRAFT, true ) );
 		$this->assertEquals( $def, Definition::load( $id ) );
 	}
+
+	/**
+	 * A wall with a choice input "layout" and a line conditional on it.
+	 *
+	 * @param array<string, mixed> $choice Replacements for the choice input.
+	 * @param array<string, mixed> $show   Replacement show_if of line 1; none when empty.
+	 * @return array<string, mixed>
+	 */
+	private function with_choice( array $choice = array(), array $show = array() ): array {
+		$def                      = $this->wall();
+		$def['inputs'][]          = $choice + array(
+			'key'     => 'layout',
+			'label'   => 'Layout',
+			'type'    => 'choice',
+			'unit'    => 'ft',
+			'min'     => 5,
+			'max'     => 6,
+			'whole'   => true,
+			'options' => array(
+				array(
+					'key'   => 'straight',
+					'label' => 'Straight',
+					'value' => 1,
+				),
+				array(
+					'key'   => 'diagonal',
+					'label' => 'Diagonal',
+					'value' => '1.15',
+				),
+			),
+			'default' => 'straight',
+		);
+		$def['lines'][0]['show_if'] = $show;
+		return $def;
+	}
+
+	public function test_choice_is_normalised_and_drops_number_fields() {
+		$r = Definition::check( $this->with_choice( array(), array(
+			'input' => 'layout',
+			'is'    => array( 'diagonal' ),
+		) ) );
+		$this->assertTrue( $r['ok'] );
+		$layout = $r['definition']['inputs'][4];
+		$this->assertSame( 'choice', $layout['type'] );
+		$this->assertSame( 'straight', $layout['default'] );
+		foreach ( array( 'min', 'max', 'whole', 'unit' ) as $dropped ) {
+			$this->assertArrayNotHasKey( $dropped, $layout );
+		}
+		$this->assertSame( 1.15, $layout['options'][1]['value'] );
+		$this->assertSame( array( 'diagonal' ), $r['definition']['lines'][0]['show_if']['is'] );
+		$this->assertArrayNotHasKey( 'show_if', $r['definition']['lines'][1] );
+		$this->assertArrayNotHasKey( 'type', $r['definition']['inputs'][0] );
+	}
+
+	public function test_choice_error_table() {
+		$opt = static fn( $k, $l = 'L', $v = 1 ) => array(
+			'key'   => $k,
+			'label' => $l,
+			'value' => $v,
+		);
+		$cases = array(
+			array( array( 'type' => 'bogus' ), 'inputs.4.type', 'Choose a type.' ),
+			array( array( 'type' => 'feet_inches' ), 'inputs.4.type', 'Choose a type.' ),
+			array( array( 'options' => array( $opt( 'a' ) ) ), 'inputs.4.options', 'Add at least two options.' ),
+			array( array( 'options' => array_map( fn( $i ) => $opt( 'o' . $i ), range( 1, 21 ) ), 'default' => '' ), 'inputs.4.options', 'A choice can have 20 options.' ),
+			array( array( 'options' => array( $opt( 'A B' ), $opt( 'b' ) ) ), 'inputs.4.options.0.key', 'Use a lower-case letter, then letters, digits or underscores, 20 at most.' ),
+			array( array( 'options' => array( $opt( 'a' ), $opt( 'a' ) ), 'default' => '' ), 'inputs.4.options.1.key', 'Two options use the key "a".' ),
+			array( array( 'options' => array( $opt( 'a', '' ), $opt( 'b' ) ), 'default' => '' ), 'inputs.4.options.0.label', 'Enter a label.' ),
+			array( array( 'options' => array( $opt( 'a', 'A', 'x' ), $opt( 'b' ) ), 'default' => '' ), 'inputs.4.options.0.value', 'Enter a number for this option.' ),
+			array( array( 'options' => array( $opt( 'a', 'A', 1e10 ), $opt( 'b' ) ), 'default' => '' ), 'inputs.4.options.0.value', 'Enter a number for this option.' ),
+			array( array( 'options' => array( $opt( 'a', 'A', '0.1234567' ), $opt( 'b' ) ), 'default' => '' ), 'inputs.4.options.0.value', 'Enter a number for this option.' ),
+			array( array( 'default' => 'nope' ), 'inputs.4.default', 'Choose one of the options as the default.' ),
+		);
+		foreach ( $cases as $case ) {
+			$errors = $this->errors( $this->with_choice( $case[0] ) );
+			$this->assertSame( $case[2], $errors[ $case[1] ] ?? null, $case[1] );
+		}
+		// Reserved words are fine as option keys, and a value of 0 is accepted.
+		$ok = Definition::check( $this->with_choice( array( 'options' => array( $opt( 'pi', 'Pi', 0 ), $opt( 'sqrt' ) ), 'default' => '' ) ) );
+		$this->assertTrue( $ok['ok'] );
+	}
+
+	public function test_show_if_error_table() {
+		$bad_input = $this->errors( $this->with_choice( array(), array( 'input' => 'length', 'is' => array( 'a' ) ) ) );
+		$this->assertSame( 'Choose a choice input for this condition.', $bad_input['lines.0.show_if'] );
+		$unknown = $this->errors( $this->with_choice( array(), array( 'input' => 'nope', 'is' => array( 'a' ) ) ) );
+		$this->assertSame( 'Choose a choice input for this condition.', $unknown['lines.0.show_if'] );
+		foreach ( array( array(), array( 'other' ) ) as $is ) {
+			$e = $this->errors( $this->with_choice( array(), array( 'input' => 'layout', 'is' => $is ) ) );
+			$this->assertSame( "Choose at least one of the input's options.", $e['lines.0.show_if'] );
+		}
+	}
+
+	public function test_removing_a_named_option_makes_the_save_invalid() {
+		$show = array( 'input' => 'layout', 'is' => array( 'diagonal' ) );
+		$def  = $this->with_choice( array(), $show );
+		$def['inputs'][4]['options'] = array_slice( $def['inputs'][4]['options'], 0, 1 );
+		$def['inputs'][4]['options'][] = array( 'key' => 'other', 'label' => 'Other', 'value' => 2 );
+		$this->assertArrayHasKey( 'lines.0.show_if', $this->errors( $def ) );
+	}
+
+	public function test_version_follows_options_not_conditions() {
+		$show = array( 'input' => 'layout', 'is' => array( 'diagonal' ) );
+		$base = Definition::check( $this->with_choice( array(), $show ) )['definition'];
+		$cond = Definition::check( $this->with_choice( array(), array( 'input' => 'layout', 'is' => array( 'straight' ) ) ) )['definition'];
+		$this->assertSame( Definition::version( $base['inputs'] ), Definition::version( $cond['inputs'] ) );
+		$more                          = $this->with_choice( array(), $show );
+		$more['inputs'][4]['options'][] = array( 'key' => 'third', 'label' => 'Third', 'value' => 2 );
+		$changed = Definition::check( $more )['definition'];
+		$this->assertNotSame( Definition::version( $base['inputs'] ), Definition::version( $changed['inputs'] ) );
+	}
+
+	public function test_a_v01_definition_loads_unchanged() {
+		$first  = Definition::check( $this->wall() )['definition'];
+		$second = Definition::check( $first )['definition'];
+		$this->assertSame( $first, $second );
+		$this->assertArrayNotHasKey( 'type', $first['inputs'][0] );
+		$this->assertArrayNotHasKey( 'show_if', $first['lines'][0] );
+	}
 }

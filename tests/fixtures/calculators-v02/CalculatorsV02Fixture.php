@@ -1,12 +1,14 @@
 <?php
 /**
- * The v0.2 fixture's products (SPEC §12): the Floor calculator is added by F10's issue.
+ * The v0.2 fixture's products (SPEC §12): the Floor calculator comes from floor().
  *
  * @package Performant\QuantityCalculator
  */
 
 namespace Performant\QuantityCalculator\Tests\Fixtures;
 
+use Performant\QuantityCalculator\CalculatorType;
+use Performant\QuantityCalculator\Definition;
 use RuntimeException;
 use WC_Product_Simple;
 
@@ -32,6 +34,125 @@ final class CalculatorsV02Fixture {
 			'tile_sample' => self::simple( 'Tile sample', '1.00', $class ? (int) $class->term_id : 0 ),
 			'sale_brick'  => self::simple( 'Sale brick', '10.00', 0, '7.50' ),
 		);
+	}
+
+	/**
+	 * The Floor calculator (live, waste 10) and two pages, with and without its block (F10). Its
+	 * length is a number for now (F11 makes it feet and inches) and it has no samples yet (F12).
+	 *
+	 * @return array{calculator: int, products: array<string, int>, pages: array<string, int>}
+	 * @throws RuntimeException When the definition, the calculator or a page is not created.
+	 */
+	public static function floor(): array {
+		$products             = self::products();
+		$products['adhesive'] = self::simple( 'Adhesive', '18.99' );
+		$number               = static fn( string $key, string $label ): array => array(
+			'key'   => $key,
+			'label' => $label,
+			'unit'  => 'ft',
+			'min'   => 1,
+			'max'   => 100,
+		);
+		$line                 = static fn( string $product, string $formula, bool $waste, array $extra = array() ): array => array(
+			'product_id' => $products[ $product ],
+			'formula'    => $formula,
+			'waste'      => $waste,
+		) + $extra;
+		$checked              = Definition::check(
+			array(
+				'waste'  => 10,
+				'note'   => '',
+				'inputs' => array(
+					$number( 'length', 'Length' ),
+					$number( 'width', 'Width' ),
+					array(
+						'key'     => 'layout',
+						'label'   => 'Layout',
+						'type'    => 'choice',
+						'options' => array(
+							array(
+								'key'   => 'straight',
+								'label' => 'Straight',
+								'value' => 1,
+							),
+							array(
+								'key'   => 'diagonal',
+								'label' => 'Diagonal',
+								'value' => 1.15,
+							),
+						),
+						'default' => 'straight',
+					),
+				),
+				'lines'  => array(
+					$line( 'tile', 'length * width * layout / 4', true, array( 'label' => 'Tile' ) ),
+					$line( 'adhesive', 'length * width / 100', false, array( 'label' => 'Adhesive' ) ),
+					$line(
+						'sale_brick',
+						'(length + width) * 2 / 3',
+						false,
+						array(
+							'label'   => 'Trim',
+							'show_if' => array(
+								'input' => 'layout',
+								'is'    => array( 'diagonal' ),
+							),
+						)
+					),
+				),
+			)
+		);
+		if ( empty( $checked['ok'] ) || ! isset( $checked['definition'] ) ) {
+			throw new RuntimeException( 'Fixture: the Floor definition failed: ' . wp_json_encode( $checked['errors'] ?? array() ) );
+		}
+		$id = wp_insert_post(
+			array(
+				'post_type'   => CalculatorType::POST_TYPE,
+				'post_title'  => 'Floor',
+				'post_status' => 'draft',
+			)
+		);
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new RuntimeException( 'Fixture: the Floor calculator was not created.' );
+		}
+		Definition::store( $id, $checked['definition'] );
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'publish',
+			)
+		);
+		$intro = "<!-- wp:paragraph -->\n<p>Work out your floor.</p>\n<!-- /wp:paragraph -->";
+		return array(
+			'calculator' => $id,
+			'products'   => $products,
+			'pages'      => array(
+				'plain' => self::page( 'Floor estimate', $intro ),
+				'block' => self::page( 'Floor estimate with calculator', $intro . "\n\n" . '<!-- wp:performant/quantity-calculator {"id":' . $id . '} /-->' ),
+			),
+		);
+	}
+
+	/**
+	 * A published page.
+	 *
+	 * @param string $title   Title.
+	 * @param string $content Content.
+	 * @throws RuntimeException When the page is not created.
+	 */
+	private static function page( string $title, string $content ): int {
+		$id = wp_insert_post(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => $title,
+				'post_content' => $content,
+				'post_status'  => 'publish',
+			)
+		);
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new RuntimeException( "Fixture: page {$title} was not created." );
+		}
+		return $id;
 	}
 
 	/**

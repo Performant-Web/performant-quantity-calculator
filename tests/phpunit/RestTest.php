@@ -314,4 +314,58 @@ class RestTest extends WP_UnitTestCase {
 			$response->get_data()
 		);
 	}
+
+	public function test_floor_calculate_and_form() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$id    = $floor['calculator'];
+		$typed = array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => 'straight',
+		);
+
+		$data = $this->calculate( $id, $typed )->get_data();
+		$this->assertSame( array( 38, 2 ), wp_list_pluck( $data['rows'], 'quantity' ) );
+		$data = $this->calculate( $id, array_merge( $typed, array( 'layout' => 'diagonal' ) ) )->get_data();
+		$this->assertSame( array( 44, 2, 16 ), wp_list_pluck( $data['rows'], 'quantity' ) );
+
+		$bad = $this->calculate( $id, array_merge( $typed, array( 'layout' => '' ) ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'Choose an option.', $bad->get_data()['data']['errors']['layout'] );
+
+		$stale = $this->calculate( $id, $typed, array(), 'stale' );
+		$this->assertSame( 409, $stale->get_status() );
+		$form = $stale->get_data()['data']['form'];
+		$this->assertSame( array( 'number', 'number', 'choice' ), wp_list_pluck( $form['inputs'], 'type' ) );
+		$this->assertSame(
+			array(
+				array( 'key' => 'straight', 'label' => 'Straight' ),
+				array( 'key' => 'diagonal', 'label' => 'Diagonal' ),
+			),
+			$form['inputs'][2]['options']
+		);
+		$this->assertStringNotContainsString( '1.15', (string) wp_json_encode( $form ) );
+	}
+
+	public function test_floor_budget() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$typed = array(
+			'length' => '10.5',
+			'width'  => '13',
+			'layout' => 'diagonal',
+		);
+		$this->calculate( $floor['calculator'], $typed );
+		global $wpdb;
+		$wpdb->queries = array();
+		$this->calculate( $floor['calculator'], $typed );
+		$mine = 0;
+		foreach ( (array) $wpdb->queries as $q ) {
+			if ( str_contains( $q[2], 'Performant\\QuantityCalculator\\' ) && ! preg_match( '/wc_get_product|WC_|wc_price|wc_get_price/', $q[2] ) ) {
+				++$mine;
+			}
+		}
+		$this->assertLessThanOrEqual( 3, $mine );
+	}
 }

@@ -7,6 +7,7 @@
 
 namespace Performant\QuantityCalculator;
 
+use Performant\QuantityCalculator\Definition\InputRules;
 use Performant\QuantityCalculator\Formula\Parser;
 use WC_Product_Variation;
 
@@ -19,7 +20,6 @@ final class Definition {
 	// Public: the editor script gets these as its caps, and Calculation reads MAX_LINES, so they cannot drift (SPEC §9).
 	public const MAX_INPUTS = 12;
 	public const MAX_LINES  = 20;
-	private const BOUND     = 1000000000;
 
 	/**
 	 * Check and normalise a definition as typed.
@@ -41,8 +41,9 @@ final class Definition {
 		$definition['note'] = self::text( $raw['note'] ?? '', 300, 'note', $errors, true );
 
 		$keys                 = array();
-		$definition['inputs'] = self::inputs( $raw['inputs'] ?? null, $errors, $keys );
-		$definition['lines']  = self::lines( $raw['lines'] ?? null, $keys, $errors, $load ?? 'wc_get_product' );
+		$choices              = array();
+		$definition['inputs'] = InputRules::inputs( $raw['inputs'] ?? null, $errors, $keys, $choices );
+		$definition['lines']  = self::lines( $raw['lines'] ?? null, $keys, $choices, $errors, $load ?? 'wc_get_product' );
 
 		if ( array() !== $errors ) {
 			return array(
@@ -113,109 +114,16 @@ final class Definition {
 	}
 
 	/**
-	 * Check the inputs; fills $keys with those whose key passed its own rule.
-	 *
-	 * @param mixed                $raw    Typed inputs.
-	 * @param array<string,string> $errors Errors, by path.
-	 * @param string[]             $keys   Valid keys, filled here.
-	 * @return array<int, array<string, mixed>>
-	 */
-	private static function inputs( mixed $raw, array &$errors, array &$keys ): array {
-		$list = is_array( $raw ) ? array_values( $raw ) : array();
-		if ( array() === $list ) {
-			$errors['inputs'] = __( 'Add at least one input.', 'performant-quantity-calculator-for-woocommerce' );
-		} elseif ( count( $list ) > self::MAX_INPUTS ) {
-			$errors['inputs'] = __( 'A calculator can have 12 inputs.', 'performant-quantity-calculator-for-woocommerce' );
-		}
-		$out  = array();
-		$seen = array();
-		foreach ( array_slice( $list, 0, self::MAX_INPUTS ) as $i => $item ) {
-			$item  = is_array( $item ) ? $item : array();
-			$p     = "inputs.$i.";
-			$key   = self::key( $item['key'] ?? '', $p . 'key', $seen, $errors );
-			$label = self::text( $item['label'] ?? '', 80, $p . 'label', $errors );
-			if ( '' === $label && ! isset( $errors[ $p . 'label' ] ) ) {
-				$errors[ $p . 'label' ] = __( 'Enter a label.', 'performant-quantity-calculator-for-woocommerce' );
-			}
-			if ( isset( $errors[ $p . 'key' ] ) ) {
-				$key = (string) ( $item['key'] ?? '' );
-			} else {
-				$keys[] = $key;
-			}
-			$seen[] = $key;
-			$unit   = self::text( $item['unit'] ?? '', 20, $p . 'unit', $errors );
-			$limits = self::limits( $item, $p, $errors );
-			$help   = self::text( $item['help'] ?? '', 200, $p . 'help', $errors );
-			$out[]  = array(
-				'key'   => $key,
-				'label' => $label,
-				'unit'  => $unit,
-			) + $limits + array( 'help' => $help );
-		}
-		return $out;
-	}
-
-	/**
-	 * Check a key against its rule, uniqueness and the reserved words.
-	 *
-	 * @param mixed                $raw    Typed key.
-	 * @param string               $path   Error path.
-	 * @param string[]             $seen   Keys of earlier inputs.
-	 * @param array<string,string> $errors Errors, by path.
-	 */
-	private static function key( mixed $raw, string $path, array $seen, array &$errors ): string {
-		$key = is_string( $raw ) ? trim( $raw ) : '';
-		if ( 1 !== preg_match( '/\A[a-z][a-z0-9_]{0,19}\z/', $key ) ) {
-			$errors[ $path ] = __( 'Use a lower-case letter, then letters, digits or underscores, 20 at most.', 'performant-quantity-calculator-for-woocommerce' );
-		} elseif ( in_array( $key, $seen, true ) ) {
-			/* translators: %s: the key */
-			$errors[ $path ] = sprintf( __( 'Two inputs use the key "%s".', 'performant-quantity-calculator-for-woocommerce' ), $key );
-		} elseif ( in_array( $key, Parser::RESERVED, true ) ) {
-			/* translators: %s: the key */
-			$errors[ $path ] = sprintf( __( '"%s" is a reserved word. Choose another key.', 'performant-quantity-calculator-for-woocommerce' ), $key );
-		}
-		return $key;
-	}
-
-	/**
-	 * Check min, max, whole and default of one input.
-	 *
-	 * @param array<string, mixed> $item   Typed input.
-	 * @param string               $p      Path prefix.
-	 * @param array<string,string> $errors Errors, by path.
-	 * @return array<string, mixed>
-	 */
-	private static function limits( array $item, string $p, array &$errors ): array {
-		$min   = self::number( $item['min'] ?? 0 );
-		$max   = self::number( $item['max'] ?? 100000 );
-		$whole = filter_var( $item['whole'] ?? false, FILTER_VALIDATE_BOOLEAN );
-		$range = null !== $min && null !== $max && $min < $max && abs( $min ) <= self::BOUND && abs( $max ) <= self::BOUND;
-		if ( ! $range ) {
-			$errors[ $p . 'min' ] = __( 'The smallest value must be less than the largest.', 'performant-quantity-calculator-for-woocommerce' );
-		}
-		$raw_default = $item['default'] ?? null;
-		$default     = ( null === $raw_default || '' === $raw_default ) ? null : self::number( $raw_default );
-		if ( null !== $raw_default && '' !== $raw_default && ( null === $default || ( $range && ( $default < $min || $default > $max ) ) || ( $whole && 0.0 !== fmod( $default, 1.0 ) ) ) ) {
-			$errors[ $p . 'default' ] = __( 'The default must be between the smallest and largest values.', 'performant-quantity-calculator-for-woocommerce' );
-		}
-		return array(
-			'min'     => (float) $min,
-			'max'     => (float) $max,
-			'whole'   => $whole,
-			'default' => $default,
-		);
-	}
-
-	/**
 	 * Check the lines.
 	 *
 	 * @param mixed                $raw    Typed lines.
-	 * @param string[]             $keys   Input keys that passed their own rule.
-	 * @param array<string,string> $errors Errors, by path.
-	 * @param callable             $load   Loads a product by id.
+	 * @param string[]             $keys    Input keys that passed their own rule.
+	 * @param array<string,array>  $choices Option keys by choice input key.
+	 * @param array<string,string> $errors  Errors, by path.
+	 * @param callable             $load    Loads a product by id.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function lines( mixed $raw, array $keys, array &$errors, callable $load ): array {
+	private static function lines( mixed $raw, array $keys, array $choices, array &$errors, callable $load ): array {
 		$list = is_array( $raw ) ? array_values( $raw ) : array();
 		if ( array() === $list ) {
 			$errors['lines'] = __( 'Add at least one item.', 'performant-quantity-calculator-for-woocommerce' );
@@ -238,7 +146,7 @@ final class Definition {
 			if ( empty( $parsed['ok'] ) ) {
 				$errors[ $p . 'formula' ] = (string) $parsed['message'];
 			}
-			$out[] = array(
+			$entry = array(
 				'product_id' => $id,
 				'label'      => $label,
 				'formula'    => $formula,
@@ -246,8 +154,40 @@ final class Definition {
 				'multiple'   => self::multiple( $item['multiple'] ?? 1, $p . 'multiple', $errors ),
 				'explain'    => self::text( $item['explain'] ?? '', 200, $p . 'explain', $errors ),
 			);
+			$show  = self::show_if( $item['show_if'] ?? null, $choices, $p . 'show_if', $errors );
+			if ( null !== $show ) {
+				$entry['show_if'] = $show;
+			}
+			$out[] = $entry;
 		}
 		return $out;
+	}
+
+	/**
+	 * A line's condition: null when it has none, else { input, is }.
+	 *
+	 * @param mixed                $raw     Typed condition.
+	 * @param array<string,array>  $choices Option keys by choice input key.
+	 * @param string               $path    Error path.
+	 * @param array<string,string> $errors  Errors, by path.
+	 * @return array{input: string, is: string[]}|null
+	 */
+	private static function show_if( mixed $raw, array $choices, string $path, array &$errors ): ?array {
+		if ( null === $raw || '' === $raw || array() === $raw ) {
+			return null;
+		}
+		$raw   = is_array( $raw ) ? $raw : array();
+		$input = is_string( $raw['input'] ?? null ) ? $raw['input'] : '';
+		$is    = is_array( $raw['is'] ?? null ) ? array_values( array_unique( array_filter( $raw['is'], 'is_string' ) ) ) : array();
+		if ( ! isset( $choices[ $input ] ) ) {
+			$errors[ $path ] = __( 'Choose a choice input for this condition.', 'performant-quantity-calculator-for-woocommerce' );
+		} elseif ( array() === $is || array() !== array_diff( $is, $choices[ $input ] ) ) {
+			$errors[ $path ] = __( 'Choose at least one of the input\'s options.', 'performant-quantity-calculator-for-woocommerce' );
+		}
+		return array(
+			'input' => $input,
+			'is'    => $is,
+		);
 	}
 
 	/**
@@ -304,7 +244,7 @@ final class Definition {
 	 * @param array<string,string> $errors   Errors, by path.
 	 * @param bool                 $multiline Keep line breaks (the note).
 	 */
-	private static function text( mixed $raw, int $limit, string $path, array &$errors, bool $multiline = false ): string {
+	public static function text( mixed $raw, int $limit, string $path, array &$errors, bool $multiline = false ): string {
 		$raw  = is_string( $raw ) ? $raw : '';
 		$text = $multiline ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw );
 		if ( mb_strlen( $text ) > $limit ) {
@@ -319,7 +259,7 @@ final class Definition {
 	 *
 	 * @param mixed $raw Typed value.
 	 */
-	private static function number( mixed $raw ): ?float {
+	public static function number( mixed $raw ): ?float {
 		if ( is_int( $raw ) || is_float( $raw ) ) {
 			return (float) $raw;
 		}
