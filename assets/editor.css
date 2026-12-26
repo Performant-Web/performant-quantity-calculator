@@ -99,8 +99,20 @@
 
 /* Choice inputs (SPEC §8 F10): the options table takes the place of the number fields; the box shows what the Type says. */
 #perfqty-calculator tr[data-perfqty-type="choice"] .perfqty-number,
-#perfqty-calculator tr[data-perfqty-type="number"] .perfqty-choice {
+#perfqty-calculator tr[data-perfqty-type="number"] .perfqty-choice,
+#perfqty-calculator tr[data-perfqty-type="feet_inches"] .perfqty-choice,
+#perfqty-calculator tr[data-perfqty-type="feet_inches"] .perfqty-whole,
+#perfqty-calculator tr[data-perfqty-type="feet_inches"] .perfqty-units,
+#perfqty-calculator tr[data-perfqty-type="choice"] .perfqty-units {
 	display: none;
+}
+
+#perfqty-calculator .perfqty-units {
+	margin-block-start: 8px;
+}
+
+#perfqty-calculator .perfqty-units-table td {
+	vertical-align: top;
 }
 
 #perfqty-calculator .perfqty-options {

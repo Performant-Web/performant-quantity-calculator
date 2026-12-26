@@ -83,6 +83,7 @@ final class Editor {
 				'lines'  => Definition::MAX_LINES,
 			),
 			'choice'   => EditorChoice::script_settings(),
+			'units'    => EditorUnits::script_settings(),
 			'blank'    => array(
 				'inputs' => EditorForm::BLANK_INPUT,
 				'lines'  => EditorForm::BLANK_LINE,
@@ -160,6 +161,8 @@ final class Editor {
 			$extra = array();
 			if ( 'inputs' === $group && 'choice' === $item['type'] ) {
 				$extra['options'] = EditorChoice::posted_options( $row );
+			} elseif ( 'inputs' === $group && 'choice' !== $item['type'] && array() !== EditorUnits::posted( $row ) ) {
+				$extra['units'] = EditorUnits::posted( $row );
 			} elseif ( 'lines' === $group && array() !== EditorChoice::posted_show_if( $row ) ) {
 				$extra['show_if'] = EditorChoice::posted_show_if( $row );
 			}

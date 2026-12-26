@@ -125,6 +125,7 @@ function drawList( region, answer, labels ) {
 /* eslint-disable no-unused-vars -- Called from editor.js, which is built after this file into one function. */
 /* global perfqtySettings, perfqtyRows, perfqtyFieldName, perfqtySuggest, perfqtyRebuildTestFields, perfqtyIdFromName */
 const perfqtyOptionTemplate = { row: null };
+const perfqtyUnitTemplate = { row: null };
 
 function perfqtyChoiceTexts() {
 	return perfqtySettings.choice.labels;
@@ -168,6 +169,11 @@ function perfqtyChoiceExtra( row, data ) {
 	if ( row.dataset.perfqtyType ) {
 		if ( perfqtyIsChoice( row ) ) {
 			data.options = perfqtyOptionsOf( row );
+		} else if ( row.dataset.perfqtyType === 'number' ) {
+			const units = perfqtyUnitsOf( row );
+			if ( units.length ) {
+				data.units = units;
+			}
 		}
 		return;
 	}
@@ -187,11 +193,29 @@ function perfqtyChoiceExtra( row, data ) {
 /* ---- The Type select ---- */
 
 function perfqtySetType( row ) {
-	const choice = row.querySelector( '[name$="[type]"]' ).value === 'choice';
-	row.dataset.perfqtyType = choice ? 'choice' : 'number';
+	const type = row.querySelector( '[name$="[type]"]' ).value;
+	const choice = type === 'choice';
+	const feet = type === 'feet_inches';
+	row.dataset.perfqtyType = type;
 	row.querySelector( '.perfqty-unit-cell' ).colSpan = choice ? 5 : 1;
 	row.querySelectorAll( '.perfqty-number [name]' ).forEach(
 		( field ) => ( field.disabled = choice )
+	);
+	// Feet and inches: the unit is "ft" and fixed, no whole numbers, no unit switch (F11).
+	const unit = row.querySelector( '[name$="[unit]"]' );
+	if ( feet ) {
+		unit.value = 'ft';
+		unit.dataset.perfqtyFeet = '1';
+	} else if ( unit.dataset.perfqtyFeet ) {
+		unit.value = '';
+		delete unit.dataset.perfqtyFeet;
+	}
+	unit.disabled = choice || feet;
+	row.querySelectorAll( '.perfqty-whole [name]' ).forEach(
+		( field ) => ( field.disabled = choice || feet )
+	);
+	row.querySelectorAll( '.perfqty-units [name]' ).forEach(
+		( field ) => ( field.disabled = type !== 'number' )
 	);
 	row.querySelectorAll( '.perfqty-choice [name]' ).forEach(
 		( field ) => ( field.disabled = ! choice )
@@ -454,11 +478,115 @@ function perfqtyChoiceControl( row, typed ) {
 	return select;
 }
 
+/* ---- The other units table (F11) ---- */
+
+function perfqtyUnitRows( inputRow ) {
+	return Array.from(
+		inputRow.querySelectorAll( 'table[data-perfqty-units] > tbody > tr' )
+	);
+}
+
+// The other units an input holds, as the save reads them (untouched blank rows left out).
+function perfqtyUnitsOf( inputRow ) {
+	return perfqtyUnitRows( inputRow )
+		.map( ( row ) => {
+			const data = {};
+			row.querySelectorAll( '[name]' ).forEach( ( field ) => {
+				data[ perfqtyFieldName( field ) ] = field.value;
+			} );
+			return data;
+		} )
+		.filter( ( data ) => data.unit !== '' || data.factor !== '' );
+}
+
+function perfqtyRenumberUnits( inputRow ) {
+	perfqtyUnitRows( inputRow ).forEach( ( row, j ) => {
+		const fields = Array.from( row.querySelectorAll( '[name]' ) );
+		fields.forEach( ( field ) => {
+			field.name = field.name.replace(
+				/\[units\]\[\d+\]/,
+				'[units][' + j + ']'
+			);
+			field.id = perfqtyIdFromName( field.name );
+		} );
+		row.querySelectorAll( 'label' ).forEach(
+			( label, k ) => ( label.htmlFor = fields[ k ].id )
+		);
+	} );
+	const add = inputRow.querySelector( '[data-perfqty-add-unit]' );
+	if ( add ) {
+		add.disabled =
+			perfqtyUnitRows( inputRow ).length >= perfqtySettings.units.max;
+	}
+}
+
+function perfqtyUnitButton( row ) {
+	const button = document.createElement( 'button' );
+	button.type = 'button';
+	button.className = 'button';
+	button.dataset.perfqtyRemoveUnit = '1';
+	button.textContent = '\u00d7';
+	const name = row.querySelector( '[name$="[unit]"]' ).value;
+	button.setAttribute(
+		'aria-label',
+		perfqtySettings.units.labels.remove.replace(
+			'%s',
+			name || perfqtySettings.units.labels.unit
+		)
+	);
+	row.appendChild( document.createElement( 'td' ) ).appendChild( button );
+}
+
+function perfqtySetupUnits( inputRow ) {
+	const table = inputRow.querySelector( 'table[data-perfqty-units]' );
+	if ( ! table || table.dataset.perfqtyReady ) {
+		return;
+	}
+	table.dataset.perfqtyReady = '1';
+	table.tHead.rows[ 0 ].appendChild( document.createElement( 'th' ) );
+	perfqtyUnitRows( inputRow ).forEach( perfqtyUnitButton );
+	const add = document.createElement( 'button' );
+	add.type = 'button';
+	add.className = 'button';
+	add.dataset.perfqtyAddUnit = '1';
+	add.textContent = perfqtySettings.units.labels.addText;
+	table.after( add );
+	perfqtyRenumberUnits( inputRow );
+}
+
+function perfqtyAddUnit( inputRow ) {
+	const row = perfqtyUnitTemplate.row.cloneNode( true );
+	row.querySelectorAll( '[name]' ).forEach( ( field ) => {
+		field.value = '';
+		field.disabled = false;
+		field.removeAttribute( 'aria-invalid' );
+	} );
+	row.querySelectorAll( 'p.error-message' ).forEach( ( node ) =>
+		node.remove()
+	);
+	perfqtyUnitButton( row );
+	inputRow
+		.querySelector( 'table[data-perfqty-units] > tbody' )
+		.appendChild( row );
+	perfqtyRenumberUnits( inputRow );
+	row.querySelector( 'input' ).focus();
+	perfqtyRebuildTestFields();
+}
+
+function perfqtyRemoveUnit( button ) {
+	const inputRow = button.closest( 'tr[data-perfqty-type]' );
+	button.closest( 'tr' ).remove();
+	perfqtyRenumberUnits( inputRow );
+	inputRow.querySelector( '[data-perfqty-add-unit]' ).focus();
+	perfqtyRebuildTestFields();
+}
+
 // A row added by "Add input" or "Add item".
 function perfqtyChoiceRowAdded( group, row ) {
 	if ( group === 'inputs' ) {
 		perfqtySetType( row );
 		perfqtySetupOptions( row );
+		perfqtySetupUnits( row );
 	}
 	perfqtyRebuildChoices();
 }
@@ -467,12 +595,25 @@ function perfqtyChoiceSetup() {
 	const blank = perfqtyRows( 'inputs' ).pop();
 	perfqtyOptionTemplate.row =
 		perfqtyOptionRows( blank )[ 0 ].cloneNode( true );
+	perfqtyUnitTemplate.row = perfqtyUnitRows( blank )[ 0 ].cloneNode( true );
 	perfqtyRows( 'inputs' ).forEach( ( row ) => {
 		perfqtySetType( row );
 		perfqtySetupOptions( row );
+		perfqtySetupUnits( row );
 	} );
 	perfqtyRebuildChoices();
 	document.addEventListener( 'click', ( event ) => {
+		const unitButton = event.target.closest(
+			'[data-perfqty-add-unit], [data-perfqty-remove-unit]'
+		);
+		if ( unitButton ) {
+			if ( unitButton.dataset.perfqtyAddUnit ) {
+				perfqtyAddUnit( unitButton.closest( 'tr[data-perfqty-type]' ) );
+			} else {
+				perfqtyRemoveUnit( unitButton );
+			}
+			return;
+		}
 		const button = event.target.closest(
 			'[data-perfqty-option-action], [data-perfqty-add-option]'
 		);
@@ -822,7 +963,25 @@ function perfqtyOnLabelInput( event ) {
 
 /* ---- The test panel ---- */
 
-const perfqtyPanel = { typed: {}, fields: null, results: null };
+const perfqtyPanel = { typed: {}, units: {}, fields: null, results: null };
+
+// The test panel's unit switch for a number input with other units (F11).
+function perfqtyUnitControl( data ) {
+	const select = document.createElement( 'select' );
+	select.dataset.unitKey = data.key;
+	select.setAttribute(
+		'aria-label',
+		perfqtySettings.units.labels.unitFor.replace(
+			'%s',
+			data.label || data.key
+		)
+	);
+	[ data.unit || '' ]
+		.concat( data.units.map( ( u ) => u.unit ) )
+		.forEach( ( name, n ) => select.add( new window.Option( name, n ) ) );
+	select.value = perfqtyPanel.units[ data.key ] ?? '0';
+	return select;
+}
 
 function perfqtyRebuildTestFields() {
 	perfqtyRebuildChoices();
@@ -830,10 +989,16 @@ function perfqtyRebuildTestFields() {
 		return;
 	}
 	perfqtyPanel.fields
-		.querySelectorAll( 'input, select' )
+		.querySelectorAll( '[data-key]' )
 		.forEach(
 			( input ) =>
 				( perfqtyPanel.typed[ input.dataset.key ] = input.value )
+		);
+	perfqtyPanel.fields
+		.querySelectorAll( '[data-unit-key]' )
+		.forEach(
+			( select ) =>
+				( perfqtyPanel.units[ select.dataset.unitKey ] = select.value )
 		);
 	perfqtyPanel.fields.textContent = '';
 	perfqtyRows( 'inputs' ).forEach( ( row, i ) => {
@@ -865,7 +1030,11 @@ function perfqtyRebuildTestFields() {
 		error.className = 'description';
 		error.dataset.errorFor = data.key;
 		error.style.color = '#b32d2e';
-		wrap.append( label, input, ' ', error );
+		wrap.append( label, input, ' ' );
+		if ( data.type !== 'choice' && data.units ) {
+			wrap.append( perfqtyUnitControl( data ), ' ' );
+		}
+		wrap.append( error );
 		perfqtyPanel.fields.appendChild( wrap );
 	} );
 }
@@ -928,11 +1097,16 @@ function perfqtyShowError( error ) {
 
 function perfqtyRunTest() {
 	const inputs = {};
+	const units = {};
+	perfqtyPanel.fields.querySelectorAll( '[data-key]' ).forEach( ( input ) => {
+		inputs[ input.dataset.key ] = input.value;
+		perfqtyPanel.typed[ input.dataset.key ] = input.value;
+	} );
 	perfqtyPanel.fields
-		.querySelectorAll( 'input, select' )
-		.forEach( ( input ) => {
-			inputs[ input.dataset.key ] = input.value;
-			perfqtyPanel.typed[ input.dataset.key ] = input.value;
+		.querySelectorAll( '[data-unit-key]' )
+		.forEach( ( select ) => {
+			units[ select.dataset.unitKey ] = Number( select.value );
+			perfqtyPanel.units[ select.dataset.unitKey ] = select.value;
 		} );
 	perfqtyPanel.fields
 		.querySelectorAll( '[data-error-for]' )
@@ -945,6 +1119,7 @@ function perfqtyRunTest() {
 				calculator: perfqtySettings.post,
 				definition: perfqtyDefinition(),
 				inputs,
+				units,
 			},
 		} )
 		.then( ( answer ) =>

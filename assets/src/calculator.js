@@ -21,12 +21,40 @@ function perfqtyListLabels( labels ) {
 }
 
 function perfqtyPrepareField( input ) {
-	if ( input.tagName === 'SELECT' ) {
+	if ( input.tagName === 'SELECT' || input.type !== 'number' ) {
+		return;
+	}
+	const unit = input
+		.closest( '.perfqty-field' )
+		.querySelector( '[data-perfqty-unit]' );
+	// Another unit drops the hints: they are in the input's own unit (F11).
+	if ( unit && unit.value !== '0' ) {
+		input.removeAttribute( 'min' );
+		input.removeAttribute( 'max' );
+		input.step = 'any';
 		return;
 	}
 	input.min = input.dataset.min;
 	input.max = input.dataset.max;
 	input.step = input.dataset.whole === '1' ? '1' : 'any';
+}
+
+function perfqtyUnitSelect( input, id, labels ) {
+	const select = document.createElement( 'select' );
+	select.className = 'perfqty-unit-select';
+	select.id = id + '-unit';
+	select.dataset.perfqtyUnit = input.key;
+	select.setAttribute(
+		'aria-label',
+		labels.unitFor.replace( '%s', input.label )
+	);
+	[ input.unit ].concat( input.units ).forEach( ( name, i ) => {
+		const option = document.createElement( 'option' );
+		option.value = String( i );
+		option.textContent = name;
+		select.appendChild( option );
+	} );
+	return select;
 }
 
 function perfqtySelect( input, labels ) {
@@ -61,15 +89,23 @@ function perfqtyFieldMarkup( input, prefix ) {
 	box.id = id;
 	box.name = input.key;
 	if ( ! choice ) {
-		box.type = 'number';
-		box.inputMode = 'decimal';
+		const feet = input.type === 'feet_inches';
+		box.type = feet ? 'text' : 'number';
+		box.inputMode = feet ? 'text' : 'decimal';
+		if ( feet ) {
+			box.autocomplete = 'off';
+		}
 		box.value = input.default === null ? '' : String( input.default );
-		box.dataset.min = input.min;
-		box.dataset.max = input.max;
-		box.dataset.whole = input.whole ? '1' : '0';
+		if ( ! feet ) {
+			box.dataset.min = input.min;
+			box.dataset.max = input.max;
+			box.dataset.whole = input.whole ? '1' : '0';
+		}
 	}
 	control.appendChild( box );
-	if ( input.unit ) {
+	if ( input.units && input.units.length ) {
+		control.appendChild( perfqtyUnitSelect( input, id, perfqtyLabels ) );
+	} else if ( input.unit ) {
 		const unit = document.createElement( 'span' );
 		unit.className = 'perfqty-unit';
 		unit.textContent = input.unit;
@@ -123,7 +159,12 @@ function perfqtySetup( root ) {
 		added: null,
 	};
 
-	const inputs = () => Array.from( form.querySelectorAll( 'input, select' ) );
+	const unitSelects = () =>
+		Array.from( form.querySelectorAll( '[data-perfqty-unit]' ) );
+	const inputs = () =>
+		Array.from(
+			form.querySelectorAll( 'input, select:not([data-perfqty-unit])' )
+		);
 	// The "Added to your cart" box outlives the list: only the next /cart answer replaces it.
 	const emptyRegion = () => {
 		region.textContent = '';
@@ -193,6 +234,11 @@ function perfqtySetup( root ) {
 	const redraw = ( data ) => {
 		const typed = {};
 		inputs().forEach( ( i ) => ( typed[ i.name ] = i.value ) );
+		const chosen = {};
+		unitSelects().forEach( ( u ) => {
+			chosen[ u.dataset.perfqtyUnit ] =
+				u.selectedOptions[ 0 ].textContent;
+		} );
 		const first = inputs()[ 0 ];
 		const found = first ? first.id.match( /^perfqty-\d+-/ ) : null;
 		const prefix = found ? found[ 0 ] : 'perfqty-0-';
@@ -211,6 +257,15 @@ function perfqtySetup( root ) {
 					input.options.some( ( o ) => o.key === kept ) )
 			) {
 				box.value = kept;
+			}
+			const unit = field.querySelector( '[data-perfqty-unit]' );
+			if ( unit ) {
+				// A chosen unit stays chosen only while its name still exists.
+				Array.from( unit.options ).forEach( ( o ) => {
+					if ( o.textContent === chosen[ input.key ] ) {
+						unit.value = o.value;
+					}
+				} );
 			}
 			perfqtyPrepareField( box );
 			form.insertBefore( field, actions );
@@ -395,17 +450,29 @@ function perfqtySetup( root ) {
 	const request = () => {
 		const values = {};
 		inputs().forEach( ( i ) => ( values[ i.name ] = i.value ) );
-		return {
+		const body = {
 			calculator: Number( root.dataset.perfqtyCalculator ),
 			version: state.version,
 			inputs: values,
 		};
+		const units = {};
+		unitSelects().forEach( ( u ) => {
+			units[ u.dataset.perfqtyUnit ] = Number( u.value );
+		} );
+		if ( unitSelects().length ) {
+			body.units = units;
+		}
+		return body;
 	};
 	const complete = () => inputs().every( ( i ) => i.value !== '' );
 
 	inputs().forEach( perfqtyPrepareField );
 	add.addEventListener( 'click', addToCart );
-	form.addEventListener( 'input', () => {
+	form.addEventListener( 'input', ( event ) => {
+		if ( event.target.dataset.perfqtyUnit ) {
+			const box = form.elements[ event.target.dataset.perfqtyUnit ];
+			perfqtyPrepareField( box );
+		}
 		clearTimeout( state.timer );
 		if ( state.listed ) {
 			region.classList.add( 'perfqty-stale' );
