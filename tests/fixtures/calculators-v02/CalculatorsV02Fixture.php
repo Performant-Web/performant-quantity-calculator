@@ -38,7 +38,7 @@ final class CalculatorsV02Fixture {
 
 	/**
 	 * The Floor calculator (live, waste 10) and two pages, with and without its block (F10). Its
-	 * length is a number for now (F11 makes it feet and inches) and it has no samples yet (F12).
+	 * length is feet and inches and its width has the unit "m" (F11); it has no samples yet (F12).
 	 *
 	 * @return array{calculator: int, products: array<string, int>, pages: array<string, int>}
 	 * @throws RuntimeException When the definition, the calculator or a page is not created.
@@ -63,8 +63,15 @@ final class CalculatorsV02Fixture {
 				'waste'  => 10,
 				'note'   => '',
 				'inputs' => array(
-					$number( 'length', 'Length' ),
-					$number( 'width', 'Width' ),
+					array( 'type' => 'feet_inches' ) + $number( 'length', 'Length' ),
+					$number( 'width', 'Width' ) + array(
+						'units' => array(
+							array(
+								'unit'   => 'm',
+								'factor' => 3.28084,
+							),
+						),
+					),
 					array(
 						'key'     => 'layout',
 						'label'   => 'Layout',

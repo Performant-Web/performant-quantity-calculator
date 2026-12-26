@@ -296,4 +296,96 @@ class InputsTest extends WP_UnitTestCase {
 		}
 		$this->assertFalse( Inputs::parse( $this->choice_inputs(), array() )['ok'] );
 	}
+
+	/**
+	 * A width in feet with one other unit, metres (F11).
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function width_inputs(): array {
+		return array(
+			array(
+				'key'   => 'width',
+				'unit'  => 'ft',
+				'min'   => 1.0,
+				'max'   => 100.0,
+				'whole' => false,
+				'units' => array(
+					array(
+						'unit'   => 'm',
+						'factor' => 3.28084,
+					),
+				),
+			),
+			array(
+				'key'   => 'plain',
+				'unit'  => 'ft',
+				'min'   => 0.0,
+				'max'   => 10.0,
+				'whole' => false,
+			),
+		);
+	}
+
+	/**
+	 * Parse the width inputs with a typed width and units.
+	 *
+	 * @param string               $width Typed width.
+	 * @param array<string, mixed> $units Units.
+	 * @return array<string, mixed>
+	 */
+	private function width( string $width, array $units ): array {
+		return Inputs::parse(
+			$this->width_inputs(),
+			array(
+				'width' => $width,
+				'plain' => '1',
+			),
+			$units
+		);
+	}
+
+	public function test_a_bad_unit_is_choose_a_unit() {
+		foreach ( array(
+			array( 'width' => 2 ),
+			array( 'width' => -1 ),
+			array( 'width' => '1' ),
+			array( 'plain' => 1 ),
+			array( 'plain' => 0 ),
+		) as $units ) {
+			$r = $this->width( '4', $units );
+			$this->assertFalse( $r['ok'] );
+			$this->assertSame( 'Choose a unit.', array_values( $r['errors'] )[0] );
+		}
+		$this->assertTrue( $this->width( '4', array( 'nothing' => 5 ) )['ok'] );
+	}
+
+	public function test_a_value_in_another_unit_is_converted() {
+		$r = $this->width( '4', array( 'width' => 1 ) );
+		$this->assertEqualsWithDelta( 13.12336, $r['values']['width'], 1e-9 );
+		$this->assertSame( '4 m = 13.1234 ft', $r['notes']['width'] );
+	}
+
+	public function test_the_smallest_value_the_range_text_gives_is_accepted() {
+		$text = 'Enter a number from 0.3048 to 30.4799.';
+		$this->assertSame( $text, $this->width( '0.3047', array( 'width' => 1 ) )['errors']['width'] );
+		$this->assertSame( $text, $this->width( '30.48', array( 'width' => 1 ) )['errors']['width'] );
+		$this->assertTrue( $this->width( '0.3048', array( 'width' => 1 ) )['ok'] );
+		$this->assertTrue( $this->width( '30.4799', array( 'width' => 1 ) )['ok'] );
+	}
+
+	public function test_feet_and_inches_note_only_with_an_inches_part() {
+		$inputs = array(
+			array(
+				'key'  => 'length',
+				'type' => 'feet_inches',
+				'unit' => 'ft',
+				'min'  => 1.0,
+				'max'  => 100.0,
+			),
+		);
+		$this->assertSame( '10 ft 6 in = 10.5 ft', Inputs::parse( $inputs, array( 'length' => '10\'6"' ) )['notes']['length'] );
+		$this->assertArrayNotHasKey( 'length', Inputs::parse( $inputs, array( 'length' => '10.5' ) )['notes'] );
+		$this->assertSame( 'Enter a number from 1 to 100.', Inputs::parse( $inputs, array( 'length' => '101' ) )['errors']['length'] );
+	}
 }

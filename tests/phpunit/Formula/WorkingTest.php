@@ -119,4 +119,34 @@ class WorkingTest extends WP_UnitTestCase {
 		$this->assertSame( 'Layout: Diagonal = 1.15; ', Working::leading( $used, $inputs, $choices ) );
 		$this->assertSame( '', Working::leading( $unused, $inputs, $choices ) );
 	}
+
+	public function test_leading_notes_come_in_input_order() {
+		$inputs = array(
+			array(
+				'key'  => 'length',
+				'type' => 'feet_inches',
+			),
+			array(
+				'key'  => 'width',
+				'type' => 'number',
+			),
+		);
+		$tree   = array(
+			'type'  => 'op',
+			'op'    => '*',
+			'left'  => array(
+				'type' => 'key',
+				'name' => 'width',
+			),
+			'right' => array(
+				'type' => 'key',
+				'name' => 'length',
+			),
+		);
+		$notes  = array(
+			'length' => '10 ft 6 in = 10.5 ft',
+			'width'  => '4 m = 13.1234 ft',
+		);
+		$this->assertSame( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; ', Working::leading( $tree, $inputs, array(), $notes ) );
+	}
 }

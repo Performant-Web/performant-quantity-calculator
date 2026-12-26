@@ -28,24 +28,37 @@ final class Inputs {
 	 *
 	 * @param array<int, array<string, mixed>> $inputs A normalised definition's inputs (key, min, max, whole).
 	 * @param array<string, mixed>             $typed  The request's inputs object.
-	 * @return array{ok: bool, values?: array<string, float>, choices?: array<string, string>, errors?: array<string, string>}
+	 * @param array<string, mixed>             $units  The request's units object: 0 or the 1-based unit, by key (F11).
+	 * @return array{ok: bool, values?: array<string, float>, choices?: array<string, string>, notes?: array<string, string>, errors?: array<string, string>}
 	 */
-	public static function parse( array $inputs, array $typed ): array {
+	public static function parse( array $inputs, array $typed, array $units = array() ): array {
 		$values  = array();
 		$choices = array();
+		$notes   = array();
 		$errors  = array();
 		foreach ( $inputs as $input ) {
 			$key    = (string) $input['key'];
 			$result = 'choice' === ( $input['type'] ?? 'number' )
 				? self::choice( $input, $typed[ $key ] ?? null )
-				: self::read( $input, $typed[ $key ] ?? null );
-			if ( is_string( $result ) ) {
+				: self::read( $input, $typed[ $key ] ?? null, $units[ $key ] ?? null );
+			if ( ! is_array( $result ) ) {
 				$errors[ $key ] = $result;
-			} elseif ( is_array( $result ) ) {
-				$values[ $key ]  = $result['value'];
+				continue;
+			}
+			$values[ $key ] = $result['value'];
+			if ( isset( $result['key'] ) ) {
 				$choices[ $key ] = $result['key'];
-			} else {
-				$values[ $key ] = $result;
+			}
+			if ( isset( $result['note'] ) ) {
+				$notes[ $key ] = $result['note'];
+			}
+		}
+		// A unit for a key that has none is a bad input too (F11).
+		foreach ( $units as $key => $n ) {
+			foreach ( $inputs as $input ) {
+				if ( (string) $input['key'] === (string) $key && empty( $input['units'] ) && ! isset( $errors[ $key ] ) ) {
+					$errors[ $key ] = self::choose_unit();
+				}
 			}
 		}
 		if ( array() !== $errors ) {
@@ -58,6 +71,7 @@ final class Inputs {
 			'ok'      => true,
 			'values'  => $values,
 			'choices' => $choices,
+			'notes'   => $notes,
 		);
 	}
 
@@ -82,28 +96,91 @@ final class Inputs {
 	}
 
 	/**
-	 * One field: its number, or the message for the shopper.
+	 * One field: its number (and the working's note for another unit), or the message for the shopper.
 	 *
 	 * @param array<string, mixed> $input One input of the definition.
 	 * @param mixed                $raw   The typed value, as sent.
-	 * @return float|string
+	 * @param mixed                $unit  The unit asked for: null, 0 for the own unit, or 1 to 3.
+	 * @return array{value: float, note?: string}|string
 	 */
-	private static function read( array $input, mixed $raw ): float|string {
+	private static function read( array $input, mixed $raw, mixed $unit ): array|string {
+		$list   = (array) ( $input['units'] ?? array() );
+		$chosen = null;
+		if ( null !== $unit ) {
+			if ( ! is_int( $unit ) || $unit < 0 || $unit > count( $list ) || array() === $list ) {
+				return self::choose_unit();
+			}
+			$chosen = $unit > 0 ? $list[ $unit - 1 ] : null;
+		}
 		$text = self::text( $raw );
+		if ( 'feet_inches' === ( $input['type'] ?? '' ) ) {
+			return self::feet_inches( $input, $text );
+		}
 		if ( null === $text || strlen( $text ) > self::MAX_LENGTH || 1 !== preg_match( self::PATTERN, $text ) ) {
 			return __( 'Enter a number.', 'performant-quantity-calculator-for-woocommerce' );
 		}
-		$value = (float) str_replace( ',', '.', $text );
+		$typed  = (float) str_replace( ',', '.', $text );
+		$factor = null === $chosen ? 1.0 : (float) $chosen['factor'];
+		$value  = null === $chosen ? $typed : Units::convert( $typed, $factor );
 		if ( ! empty( $input['whole'] ) && 0.0 !== fmod( $value, 1.0 ) ) {
 			return __( 'Enter a whole number.', 'performant-quantity-calculator-for-woocommerce' );
 		}
+		$refused = self::range( $input, $value, $factor );
+		if ( null !== $refused ) {
+			return $refused;
+		}
+		$out = array( 'value' => $value );
+		if ( null !== $chosen ) {
+			$out['note'] = Working::number( $typed ) . ' ' . $chosen['unit'] . ' = ' . Working::number( $value ) . ' ' . $input['unit'];
+		}
+		return $out;
+	}
+
+	/**
+	 * A feet-and-inches field (F11).
+	 *
+	 * @param array<string, mixed> $input One input of the definition.
+	 * @param string|null          $text  The trimmed text.
+	 * @return array{value: float, note?: string}|string
+	 */
+	private static function feet_inches( array $input, ?string $text ): array|string {
+		$read = ( null === $text || strlen( $text ) > self::MAX_LENGTH ) ? null : Units::feet_inches( $text );
+		if ( null === $read ) {
+			return __( 'Enter feet and inches, such as 5 ft 6 in.', 'performant-quantity-calculator-for-woocommerce' );
+		}
+		$refused = self::range( $input, $read['value'], 1.0 );
+		if ( null !== $refused ) {
+			return $refused;
+		}
+		$out = array( 'value' => $read['value'] );
+		if ( $read['has_inches'] ) {
+			$out['note'] = Working::number( $read['feet'] ) . ' ft ' . Working::number( $read['inches'] ) . ' in = ' . Working::number( $read['value'] ) . ' ft';
+		}
+		return $out;
+	}
+
+	/**
+	 * The range message when the value (in the own unit) is outside min and max.
+	 *
+	 * @param array<string, mixed> $input  One input of the definition.
+	 * @param float                $value  The value in the own unit.
+	 * @param float                $factor The chosen unit's factor, 1 for the own unit.
+	 */
+	private static function range( array $input, float $value, float $factor ): ?string {
 		$min = (float) $input['min'];
 		$max = (float) $input['max'];
-		if ( $value < $min || $value > $max ) {
-			/* translators: 1: smallest allowed value, 2: largest allowed value. */
-			return sprintf( __( 'Enter a number from %1$s to %2$s.', 'performant-quantity-calculator-for-woocommerce' ), Working::number( $min ), Working::number( $max ) );
+		if ( $value >= $min && $value <= $max ) {
+			return null;
 		}
-		return $value;
+		if ( 1.0 !== $factor ) {
+			list( $min, $max ) = Units::limits( $min, $max, $factor );
+		}
+		/* translators: 1: smallest allowed value, 2: largest allowed value. */
+		return sprintf( __( 'Enter a number from %1$s to %2$s.', 'performant-quantity-calculator-for-woocommerce' ), Working::number( $min ), Working::number( $max ) );
+	}
+
+	private static function choose_unit(): string {
+		return __( 'Choose a unit.', 'performant-quantity-calculator-for-woocommerce' );
 	}
 
 	/**
