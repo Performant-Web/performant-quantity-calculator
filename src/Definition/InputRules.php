@@ -19,7 +19,7 @@ final class InputRules {
 
 	public const MAX_OPTIONS = 20;
 
-	private const MAX_UNITS = 3;
+	public const MAX_UNITS = 3;
 
 	/**
 	 * Check the inputs; fills $keys with those whose key passed its own rule and $choices with the

@@ -425,8 +425,6 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'straight', 'diagonal' ), array_column( $stored['inputs'][2]['options'], 'key' ) );
 		$this->assertSame( 1.15, $stored['inputs'][2]['options'][1]['value'] );
 		$this->assertSame( array( 'diagonal' ), $stored['lines'][2]['show_if']['is'] );
-		// The editor's unit fields come with F11's second part; until then a save drops the units.
-		unset( $floor['inputs'][1]['units'] );
 		$this->assertSame( $floor['inputs'], $stored['inputs'] );
 		$this->assertSame( $floor['lines'], $stored['lines'] );
 	}
@@ -517,6 +515,62 @@ class EditorTest extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( '/id="perfqty-f-' . $field . '"[^>]*aria-describedby="perfqty-err-' . $field . '"/', $html );
 		}
 		$this->assertMatchesRegularExpression( '/<p class="error-message" id="perfqty-err-' . $field . '">' . preg_quote( esc_html( $text ), '/' ) . '<\/p>/', $html );
+	}
+
+	/**
+	 * Each F11 error: the changes to the Floor form, the id of the field and the text.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+	 */
+	public static function f11_errors(): array {
+		$unit = static fn( $name, $factor ) => array(
+			'unit'   => $name,
+			'factor' => $factor,
+		);
+		return array(
+			'a 4th unit'       => array( array( 'inputs.1.units' => array( $unit( 'a', '1' ), $unit( 'b', '2' ), $unit( 'c', '3' ), $unit( 'd', '4' ) ) ), 'inputs-1-units', 'A unit switch can have 3 other units.' ),
+			'a repeated unit'  => array( array( 'inputs.1.units.0.unit' => 'ft' ), 'inputs-1-units-0-unit', 'Enter a unit name (20 characters at most) that is different from the others.' ),
+			'a factor'         => array( array( 'inputs.1.units.0.factor' => '0' ), 'inputs-1-units-0-factor', 'Enter a factor from 0.000001 to 1,000,000.' ),
+			'whole with units' => array( array( 'inputs.1.whole' => '1' ), 'inputs-1-whole', "Whole numbers can't be combined with a unit switch." ),
+			'feet whole'       => array(
+				array(
+					'inputs.0.whole' => '1',
+				),
+				'inputs-0-whole',
+				"Feet and inches can't be limited to whole numbers.",
+			),
+			'feet with units'  => array( array( 'inputs.0.units' => array( $unit( 'm', '3.28084' ) ) ), 'inputs-0-units', "Feet and inches can't have a unit switch." ),
+			'feet min'         => array( array( 'inputs.0.min' => '-1' ), 'inputs-0-min', 'The smallest value must be 0 or more.' ),
+		);
+	}
+
+	/**
+	 * Each F11 error is beside its field.
+	 *
+	 * @dataProvider f11_errors
+	 *
+	 * @param array<string, mixed> $changes Changes to the Floor form.
+	 * @param string               $field   Id suffix of the field (and of its error).
+	 * @param string               $text    The error text.
+	 */
+	public function test_each_f11_error_is_beside_its_field( $changes, $field, $text ) {
+		$form = $this->floor_form();
+		foreach ( $changes as $path => $value ) {
+			$this->set_at( $form, $path, $value );
+		}
+		$id = $this->new_calculator();
+		$this->submit( $id, $form );
+
+		$this->assertNull( Definition::load( $id ) );
+		$html = $this->box( $id );
+		$this->assertMatchesRegularExpression( '/<p class="error-message" id="perfqty-err-' . $field . '">' . preg_quote( esc_html( $text ), '/' ) . '<\/p>/', $html );
+	}
+
+	public function test_the_form_draws_the_other_units_and_the_feet_and_inches_type() {
+		$html = $this->box( (int) CalculatorsV02Fixture::floor()['calculator'] );
+		$this->assertStringContainsString( '<option value="feet_inches" selected', $html );
+		$this->assertStringContainsString( 'name="perfqty[inputs][1][units][0][factor]"', $html );
+		$this->assertStringContainsString( 'value="3.28084"', $html );
 	}
 
 	public function test_the_form_draws_the_options_and_the_condition_of_the_floor_calculator() {
