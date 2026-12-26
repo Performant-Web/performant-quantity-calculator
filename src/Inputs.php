@@ -179,6 +179,11 @@ final class Inputs {
 		return sprintf( __( 'Enter a number from %1$s to %2$s.', 'performant-quantity-calculator-for-woocommerce' ), Working::number( $min ), Working::number( $max ) );
 	}
 
+	/**
+	 * The message for a unit that isn't one the product offers.
+	 *
+	 * @return string
+	 */
 	private static function choose_unit(): string {
 		return __( 'Choose a unit.', 'performant-quantity-calculator-for-woocommerce' );
 	}
