@@ -39,8 +39,9 @@ final class Units {
 		if ( 1 !== preg_match( '/\A' . $feet_part . '\s*' . $inches_part . '\z/iu', $text, $m ) ) {
 			return null;
 		}
-		$has_feet   = isset( $m['feet'] );
-		$has_inches = isset( $m['inches'] );
+		// An unmatched group before a matched one comes back as "", so test for text, not isset().
+		$has_feet   = '' !== ( $m['feet'] ?? '' );
+		$has_inches = '' !== ( $m['inches'] ?? '' );
 		if ( ! $has_feet && ! $has_inches ) {
 			return null;
 		}

@@ -22,6 +22,7 @@ class UnitsTest extends WP_UnitTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function vectors(): array {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local fixture.
 		$data = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/units.json' ), true );
 		$this->assertIsArray( $data );
 		return $data;

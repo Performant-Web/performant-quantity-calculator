@@ -293,6 +293,9 @@ class CalculationTest extends WP_UnitTestCase {
 	}
 
 	public function test_random_inputs_never_round_down() {
+		$def = $this->floor();
+		// A seeded sequence is the point, which wp_rand() cannot give.
+		// phpcs:disable WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand, WordPress.WP.AlternativeFunctions.rand_mt_rand
 		mt_srand( 124 );
 		for ( $i = 0; $i < 1000; $i++ ) {
 			$metres = 0 === $i % 2;
@@ -309,9 +312,11 @@ class CalculationTest extends WP_UnitTestCase {
 				$metres ? array( 'width' => 1 ) : array()
 			);
 			foreach ( $run['rows'] as $row ) {
-				// Every Floor line is sold singly: a multiple of 1.
-				$this->assertGreaterThanOrEqual( $row['amount'] - 0.000001, (float) $row['quantity'] );
+				$multiple = $def['lines'][ $row['line'] - 1 ]['multiple'];
+				$this->assertSame( 0, $row['quantity'] % $multiple );
+				$this->assertGreaterThanOrEqual( $row['amount'] - 0.000001 * $multiple, (float) $row['quantity'] );
 			}
 		}
+		// phpcs:enable
 	}
 }
