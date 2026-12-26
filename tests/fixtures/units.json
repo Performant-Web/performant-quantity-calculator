@@ -1,0 +1,43 @@
+{
+	"feet_inches": [
+		{ "text": "10 ft", "value": 10 },
+		{ "text": "10 FT", "value": 10 },
+		{ "text": "6 in", "value": 0.5 },
+		{ "text": "6IN", "value": 0.5 },
+		{ "text": "10'", "value": 10 },
+		{ "text": "10′", "value": 10 },
+		{ "text": "10’", "value": 10 },
+		{ "text": "10'6\"", "value": 10.5 },
+		{ "text": "10′6″", "value": 10.5 },
+		{ "text": "10’6”", "value": 10.5 },
+		{ "text": "10' 6.0\"", "value": 10.5 },
+		{ "text": "10 ft 6.0 in", "value": 10.5 },
+		{ "text": "10 ft 6 in", "value": 10.5 },
+		{ "text": "10.5", "value": 10.5 },
+		{ "text": "10,5", "value": 10.5 },
+		{ "text": "10.123456", "value": 10.123456 },
+		{ "text": "0 ft", "value": 0 },
+		{ "text": "0", "value": 0 },
+		{ "text": "10 ft 0 in", "value": 10 },
+		{ "text": "10'11.99999\"", "value": 10.99999916666667 },
+		{ "text": "10 ft 11.999999 in", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10 ft 12 in", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10'13\"", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10 6", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "5.5' 3\"", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "-3'", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "-3", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "1e3", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10.1234567", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10 ft 6", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "6\" 10'", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "ft", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "", "error": "Enter feet and inches, such as 5 ft 6 in." },
+		{ "text": "10 ft 6 in 1234", "error": "Enter feet and inches, such as 5 ft 6 in." }
+	],
+	"conversions": [
+		{ "typed": 4, "factor": 3.28084, "value": 13.12336 },
+		{ "typed": 1, "factor": 0.000001, "value": 0.000001 },
+		{ "typed": 2, "factor": 1000000, "value": 2000000 }
+	]
+}

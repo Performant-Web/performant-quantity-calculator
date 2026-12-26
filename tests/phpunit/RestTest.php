@@ -338,7 +338,7 @@ class RestTest extends WP_UnitTestCase {
 		$stale = $this->calculate( $id, $typed, array(), 'stale' );
 		$this->assertSame( 409, $stale->get_status() );
 		$form = $stale->get_data()['data']['form'];
-		$this->assertSame( array( 'number', 'number', 'choice' ), wp_list_pluck( $form['inputs'], 'type' ) );
+		$this->assertSame( array( 'feet_inches', 'number', 'choice' ), wp_list_pluck( $form['inputs'], 'type' ) );
 		$this->assertSame(
 			array(
 				array(
@@ -374,5 +374,31 @@ class RestTest extends WP_UnitTestCase {
 			}
 		}
 		$this->assertLessThanOrEqual( 3, $mine );
+	}
+
+	public function test_units_in_a_request_and_in_the_form() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$id    = $floor['calculator'];
+		$typed = array(
+			'length' => '10 ft 6 in',
+			'width'  => '4',
+			'layout' => 'straight',
+		);
+
+		$ok = $this->calculate( $id, $typed, array( 'units' => array( 'width' => 1 ) ) );
+		$this->assertSame( 200, $ok->get_status() );
+		$this->assertSame( array( 38, 2 ), wp_list_pluck( $ok->get_data()['rows'], 'quantity' ) );
+
+		$bad = $this->calculate( $id, $typed, array( 'units' => array( 'width' => 2 ) ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'Choose a unit.', ( (array) $bad->get_data()['data']['errors'] )['width'] );
+		$this->assertSame( 400, $this->calculate( $id, $typed, array( 'units' => array( 'layout' => 1 ) ) )->get_status() );
+
+		$stale = $this->calculate( $id, $typed, array(), 'stale' );
+		$form  = $stale->get_data()['data']['form'];
+		$this->assertArrayNotHasKey( 'units', $form['inputs'][0] );
+		$this->assertSame( array( 'm' ), $form['inputs'][1]['units'] );
+		$this->assertStringNotContainsString( '3.28084', (string) wp_json_encode( $form ) );
 	}
 }

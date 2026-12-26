@@ -236,4 +236,87 @@ class CalculationTest extends WP_UnitTestCase {
 		$this->assertTrue( $run['ok'] );
 		$this->assertSame( array(), $run['rows'] );
 	}
+
+	/**
+	 * Run the Floor with typed text and units.
+	 *
+	 * @param array<string, string> $typed Typed values.
+	 * @param array<string, int>    $units Units.
+	 * @return array<string, mixed>
+	 */
+	private function floor_typed( array $typed, array $units = array() ): array {
+		$def    = $this->floor();
+		$parsed = \Performant\QuantityCalculator\Inputs::parse( $def['inputs'], $typed, $units );
+		$this->assertTrue( $parsed['ok'], (string) wp_json_encode( $parsed ) );
+		return Calculation::run( $def, $parsed['values'], $parsed['choices'], $parsed['notes'] );
+	}
+
+	public function test_floor_in_metres_has_the_leading_parts() {
+		$run = $this->floor_typed(
+			array(
+				'length' => '10 ft 6 in',
+				'width'  => '4',
+				'layout' => 'straight',
+			),
+			array( 'width' => 1 )
+		);
+		$this->assertSame( array( 38, 2 ), wp_list_pluck( $run['rows'], 'quantity' ) );
+		$this->assertSame( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; Layout: Straight = 1; 10.5 × 13.1234 × 1 ÷ 4 = 34.4488; + 10% waste = 37.8937; rounded up to 38', $run['rows'][0]['working'] );
+		$this->assertSame( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; 10.5 × 13.1234 ÷ 100 = 1.378; rounded up to 2', $run['rows'][1]['working'] );
+	}
+
+	public function test_metres_and_feet_give_the_same_list_apart_from_the_working() {
+		$base = array(
+			'length' => '10.5',
+			'layout' => 'straight',
+		);
+		$m    = $this->floor_typed( $base + array( 'width' => '4' ), array( 'width' => 1 ) )['rows'];
+		$ft   = $this->floor_typed( $base + array( 'width' => '13.12336' ) )['rows'];
+		$this->assertSame( wp_list_pluck( $ft, 'quantity' ), wp_list_pluck( $m, 'quantity' ) );
+		$this->assertSame( 'Layout: Straight = 1; 10.5 × 13.1234 × 1 ÷ 4 = 34.4488; + 10% waste = 37.8937; rounded up to 38', $ft[0]['working'] );
+	}
+
+	public function test_three_forms_of_the_length_are_the_same() {
+		$answers = array();
+		foreach ( array( '10\'6"', '10 ft 6.0 in', '10.5' ) as $text ) {
+			$rows      = $this->floor_typed(
+				array(
+					'length' => $text,
+					'width'  => '13',
+					'layout' => 'straight',
+				)
+			)['rows'];
+			$answers[] = wp_list_pluck( $rows, 'quantity' );
+		}
+		$this->assertSame( $answers[0], $answers[1] );
+		$this->assertSame( $answers[0], $answers[2] );
+	}
+
+	public function test_random_inputs_never_round_down() {
+		$def = $this->floor();
+		// A seeded sequence is the point, which wp_rand() cannot give.
+		// phpcs:disable WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand, WordPress.WP.AlternativeFunctions.rand_mt_rand
+		mt_srand( 124 );
+		for ( $i = 0; $i < 1000; $i++ ) {
+			$metres = 0 === $i % 2;
+			$width  = mt_rand( 1000, 100000 ) / 1000;
+			if ( $metres ) {
+				$width = max( round( $width / 3.28084, 4 ), 0.3048 );
+			}
+			$run = $this->floor_typed(
+				array(
+					'length' => (string) ( mt_rand( 1000, 100000 ) / 1000 ),
+					'width'  => (string) $width,
+					'layout' => 0 === $i % 3 ? 'diagonal' : 'straight',
+				),
+				$metres ? array( 'width' => 1 ) : array()
+			);
+			foreach ( $run['rows'] as $row ) {
+				$multiple = $def['lines'][ $row['line'] - 1 ]['multiple'];
+				$this->assertSame( 0, $row['quantity'] % $multiple );
+				$this->assertGreaterThanOrEqual( $row['amount'] - 0.000001 * $multiple, (float) $row['quantity'] );
+			}
+		}
+		// phpcs:enable
+	}
 }

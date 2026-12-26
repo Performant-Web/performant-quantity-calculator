@@ -52,18 +52,23 @@ final class Working {
 	}
 
 	/**
-	 * Leading parts: for each choice input the formula uses, in input order, "<input>: <option> = <value>; " (F10).
+	 * Leading parts: for each input the formula uses, in input order, "<input>: <option> = <value>; " for a
+	 * choice (F10) and the input's note for another unit or feet and inches (F11).
 	 *
 	 * @param array<string, mixed>             $tree    Tree from Formula\Parser.
 	 * @param array<int, array<string, mixed>> $inputs  The definition's inputs.
 	 * @param array<string, string>            $choices Typed option key by input key.
+	 * @param array<string, string>            $notes   Ready-made note by input key.
 	 * @return string
 	 */
-	public static function leading( array $tree, array $inputs, array $choices ): string {
+	public static function leading( array $tree, array $inputs, array $choices, array $notes = array() ): string {
 		$used = self::keys( $tree );
 		$text = '';
 		foreach ( $inputs as $input ) {
 			$key = (string) $input['key'];
+			if ( isset( $used[ $key ], $notes[ $key ] ) ) {
+				$text .= $notes[ $key ] . '; ';
+			}
 			if ( 'choice' !== ( $input['type'] ?? '' ) || ! isset( $used[ $key ], $choices[ $key ] ) ) {
 				continue;
 			}

@@ -406,7 +406,7 @@ class DefinitionTest extends WP_UnitTestCase {
 		$many     = array_map( fn( $i ) => $this->opt( 'o' . $i ), range( 1, 21 ) );
 		$cases    = array(
 			array( array( 'type' => 'bogus' ), 'inputs.4.type', 'Choose a type.' ),
-			array( array( 'type' => 'feet_inches' ), 'inputs.4.type', 'Choose a type.' ),
+			array( array( 'type' => 'other' ), 'inputs.4.type', 'Choose a type.' ),
 			array( array( 'options' => array( $this->opt( 'a' ) ) ), 'inputs.4.options', 'Add at least two options.' ),
 			array( $this->opts( $many ), 'inputs.4.options', 'A choice can have 20 options.' ),
 			array( array( 'options' => array( $this->opt( 'A B' ), $this->opt( 'b' ) ) ), 'inputs.4.options.0.key', $key_text ),
@@ -461,5 +461,79 @@ class DefinitionTest extends WP_UnitTestCase {
 		$this->assertSame( $first, $second );
 		$this->assertArrayNotHasKey( 'type', $first['inputs'][0] );
 		$this->assertArrayNotHasKey( 'show_if', $first['lines'][0] );
+	}
+
+	/**
+	 * The Wall with its first input changed.
+	 *
+	 * @param array<string, mixed> $change Fields to set.
+	 * @return array<string, mixed>
+	 */
+	private function with_first( array $change ): array {
+		$def              = $this->wall();
+		$def['inputs'][0] = $change + $def['inputs'][0];
+		return $def;
+	}
+
+	public function test_unit_switch_error_table() {
+		$u    = fn( $unit, $factor ) => array(
+			'unit'   => $unit,
+			'factor' => $factor,
+		);
+		$name = 'Enter a unit name (20 characters at most) that is different from the others.';
+		$fact = 'Enter a factor from 0.000001 to 1,000,000.';
+		$rows = array(
+			array( array( $u( 'm', 2 ), $u( 'a', 1 ), $u( 'b', 1 ), $u( 'c', 1 ) ), 'inputs.0.units', 'A unit switch can have 3 other units.' ),
+			array( array( $u( '', 1 ) ), 'inputs.0.units.0.unit', $name ),
+			array( array( $u( str_repeat( 'x', 21 ), 1 ) ), 'inputs.0.units.0.unit', $name ),
+			array( array( $u( 'ft', 1 ) ), 'inputs.0.units.0.unit', $name ),
+			array( array( $u( 'm', 2 ), $u( 'm', 2 ) ), 'inputs.0.units.1.unit', $name ),
+			array( array( $u( 'm', 0 ) ), 'inputs.0.units.0.factor', $fact ),
+			array( array( $u( 'm', 1000000.5 ) ), 'inputs.0.units.0.factor', $fact ),
+			array( array( $u( 'm', 1.0000001 ) ), 'inputs.0.units.0.factor', $fact ),
+		);
+		foreach ( $rows as $row ) {
+			$e = $this->errors( $this->with_first( array( 'units' => $row[0] ) ) );
+			$this->assertSame( $row[2], $e[ $row[1] ] );
+		}
+		$e = $this->errors(
+			$this->with_first(
+				array(
+					'units' => array( $u( 'm', 2 ) ),
+					'whole' => true,
+				)
+			)
+		);
+		$this->assertSame( "Whole numbers can't be combined with a unit switch.", $e['inputs.0.whole'] );
+		$ok = Definition::check( $this->with_first( array( 'units' => array( $u( 'mm', 0.000001 ), $u( 'km', 1000000 ) ) ) ) );
+		$this->assertTrue( $ok['ok'] );
+		$this->assertSame( 'mm', $ok['definition']['inputs'][0]['units'][0]['unit'] );
+	}
+
+	public function test_feet_and_inches_rules() {
+		$feet = array( 'type' => 'feet_inches' );
+		$e    = $this->errors( $this->with_first( $feet + array( 'whole' => true ) ) );
+		$this->assertSame( "Feet and inches can't be limited to whole numbers.", $e['inputs.0.whole'] );
+		$e = $this->errors(
+			$this->with_first(
+				$feet + array(
+					'units' => array(
+						array(
+							'unit'   => 'm',
+							'factor' => 2,
+						),
+					),
+				)
+			)
+		);
+		$this->assertSame( "Feet and inches can't have a unit switch.", $e['inputs.0.units'] );
+		$e = $this->errors( $this->with_first( $feet + array( 'min' => -1 ) ) );
+		$this->assertSame( 'The smallest value must be 0 or more.', $e['inputs.0.min'] );
+
+		$r = Definition::check( $this->with_first( $feet + array( 'unit' => 'metres' ) ) );
+		$this->assertTrue( $r['ok'] );
+		$this->assertSame( 'ft', $r['definition']['inputs'][0]['unit'] );
+		$this->assertSame( 'feet_inches', $r['definition']['inputs'][0]['type'] );
+		$this->assertFalse( $r['definition']['inputs'][0]['whole'] );
 	}
 }

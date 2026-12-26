@@ -19,6 +19,8 @@ final class InputRules {
 
 	public const MAX_OPTIONS = 20;
 
+	private const MAX_UNITS = 3;
+
 	/**
 	 * Check the inputs; fills $keys with those whose key passed its own rule and $choices with the
 	 * option keys of each valid choice input.
@@ -66,20 +68,31 @@ final class InputRules {
 				) + $options + array( 'help' => $help );
 				continue;
 			}
-			$unit  = Definition::text( $item['unit'] ?? '', 20, $p . 'unit', $errors );
+			$feet  = 'feet_inches' === $type;
+			$unit  = $feet ? 'ft' : Definition::text( $item['unit'] ?? '', 20, $p . 'unit', $errors );
 			$entry = array(
 				'key'   => $key,
 				'label' => $label,
 				'unit'  => $unit,
-			) + self::limits( $item, $p, $errors ) + array( 'help' => $help );
-			// A v0.1 input has no type, so its form version is unchanged (SPEC §9 v0.2 data).
+			) + self::limits( $item, $p, $errors, $feet ) + array( 'help' => $help );
+			$units = $feet ? array() : self::units( $item, $unit, $p, $errors );
+			if ( $feet ) {
+				$entry = array( 'type' => 'feet_inches' ) + $entry;
+				self::feet_rules( $item, $p, $errors );
+			} elseif ( array() !== $units ) {
+				$entry['units'] = $units;
+				if ( $entry['whole'] ) {
+					$errors[ $p . 'whole' ] = __( "Whole numbers can't be combined with a unit switch.", 'performant-quantity-calculator-for-woocommerce' );
+				}
+			}
+			// A v0.1 input has no type or units, so its form version is unchanged (SPEC §9 v0.2 data).
 			$out[] = $entry;
 		}
 		return $out;
 	}
 
 	/**
-	 * An input's type. feet_inches is accepted here but has no rules until F11, so it is refused.
+	 * An input's type.
 	 *
 	 * @param mixed                $raw    Typed type.
 	 * @param string               $path   Error path.
@@ -89,7 +102,7 @@ final class InputRules {
 		if ( null === $raw || '' === $raw ) {
 			return 'number';
 		}
-		if ( 'number' === $raw || 'choice' === $raw ) {
+		if ( in_array( $raw, array( 'number', 'choice', 'feet_inches' ), true ) ) {
 			return $raw;
 		}
 		$errors[ $path ] = __( 'Choose a type.', 'performant-quantity-calculator-for-woocommerce' );
@@ -175,12 +188,13 @@ final class InputRules {
 	 * @param array<string, mixed> $item   Typed input.
 	 * @param string               $p      Path prefix.
 	 * @param array<string,string> $errors Errors, by path.
+	 * @param bool                 $feet   True for a feet-and-inches input: never whole (F11).
 	 * @return array<string, mixed>
 	 */
-	private static function limits( array $item, string $p, array &$errors ): array {
+	private static function limits( array $item, string $p, array &$errors, bool $feet = false ): array {
 		$min   = Definition::number( $item['min'] ?? 0 );
 		$max   = Definition::number( $item['max'] ?? 100000 );
-		$whole = filter_var( $item['whole'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		$whole = ! $feet && filter_var( $item['whole'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$range = null !== $min && null !== $max && $min < $max && abs( $min ) <= self::BOUND && abs( $max ) <= self::BOUND;
 		if ( ! $range ) {
 			$errors[ $p . 'min' ] = __( 'The smallest value must be less than the largest.', 'performant-quantity-calculator-for-woocommerce' );
@@ -196,5 +210,60 @@ final class InputRules {
 			'whole'   => $whole,
 			'default' => $default,
 		);
+	}
+
+	/**
+	 * The rules only a feet-and-inches input has (F11): not whole, no unit switch, a smallest value of 0 or more.
+	 *
+	 * @param array<string, mixed> $item   Typed input.
+	 * @param string               $p      Path prefix.
+	 * @param array<string,string> $errors Errors, by path.
+	 */
+	private static function feet_rules( array $item, string $p, array &$errors ): void {
+		if ( filter_var( $item['whole'] ?? false, FILTER_VALIDATE_BOOLEAN ) ) {
+			$errors[ $p . 'whole' ] = __( "Feet and inches can't be limited to whole numbers.", 'performant-quantity-calculator-for-woocommerce' );
+		}
+		if ( is_array( $item['units'] ?? null ) && array() !== $item['units'] ) {
+			$errors[ $p . 'units' ] = __( "Feet and inches can't have a unit switch.", 'performant-quantity-calculator-for-woocommerce' );
+		}
+		$min = Definition::number( $item['min'] ?? 0 );
+		if ( null !== $min && $min < 0 ) {
+			$errors[ $p . 'min' ] = __( 'The smallest value must be 0 or more.', 'performant-quantity-calculator-for-woocommerce' );
+		}
+	}
+
+	/**
+	 * The other units of a number input: 0 to 3, each a name and a factor (F11).
+	 *
+	 * @param array<string, mixed> $item   Typed input.
+	 * @param string               $own    The input's own unit.
+	 * @param string               $p      Path prefix.
+	 * @param array<string,string> $errors Errors, by path.
+	 * @return array<int, array{unit: string, factor: float}>
+	 */
+	private static function units( array $item, string $own, string $p, array &$errors ): array {
+		$list = is_array( $item['units'] ?? null ) ? array_values( $item['units'] ) : array();
+		if ( count( $list ) > self::MAX_UNITS ) {
+			$errors[ $p . 'units' ] = __( 'A unit switch can have 3 other units.', 'performant-quantity-calculator-for-woocommerce' );
+		}
+		$out  = array();
+		$seen = array( $own );
+		foreach ( array_slice( $list, 0, self::MAX_UNITS ) as $j => $row ) {
+			$row  = is_array( $row ) ? $row : array();
+			$name = is_string( $row['unit'] ?? null ) ? trim( $row['unit'] ) : '';
+			if ( '' === $name || mb_strlen( $name ) > 20 || in_array( $name, $seen, true ) ) {
+				$errors[ "{$p}units.$j.unit" ] = __( 'Enter a unit name (20 characters at most) that is different from the others.', 'performant-quantity-calculator-for-woocommerce' );
+			}
+			$factor = Definition::number( $row['factor'] ?? null );
+			if ( null === $factor || $factor < 0.000001 || $factor > 1000000 || round( $factor, 6 ) !== $factor ) {
+				$errors[ "{$p}units.$j.factor" ] = __( 'Enter a factor from 0.000001 to 1,000,000.', 'performant-quantity-calculator-for-woocommerce' );
+			}
+			$seen[] = $name;
+			$out[]  = array(
+				'unit'   => $name,
+				'factor' => (float) $factor,
+			);
+		}
+		return $out;
 	}
 }

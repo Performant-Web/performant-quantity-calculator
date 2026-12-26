@@ -25,9 +25,10 @@ final class Calculation {
 	 * @param array<string, mixed>  $definition A normalised definition (Definition::check()).
 	 * @param array<string, float>  $values     Input values by key, from Inputs::parse().
 	 * @param array<string, string> $choices    Typed option key of each choice input, from Inputs::parse().
+	 * @param array<string, string> $notes      Working's note for each input typed in another unit or as feet and inches (F11).
 	 * @return array<string, mixed> ok and rows, or ok, code and line (the first failing line, 1-based).
 	 */
-	public static function run( array $definition, array $values, array $choices = array() ): array {
+	public static function run( array $definition, array $values, array $choices = array(), array $notes = array() ): array {
 		$waste = (float) ( $definition['waste'] ?? 0 );
 		$keys  = array_map( 'strval', array_keys( $values ) );
 		$rows  = array();
@@ -38,7 +39,7 @@ final class Calculation {
 			if ( ! Conditions::shown( (array) $line, $choices ) ) {
 				continue;
 			}
-			$result = self::line( $line, $i + 1, $waste, $values, $keys, self::leading( $definition, $choices ) );
+			$result = self::line( $line, $i + 1, $waste, $values, $keys, self::leading( $definition, $choices, $notes ) );
 			if ( isset( $result['code'] ) ) {
 				return array(
 					'ok'   => false,
@@ -111,9 +112,10 @@ final class Calculation {
 	 *
 	 * @param array<string, mixed>  $definition A normalised definition.
 	 * @param array<string, string> $choices    Typed option keys.
+	 * @param array<string, string> $notes      Notes of F11.
 	 */
-	private static function leading( array $definition, array $choices ): callable {
+	private static function leading( array $definition, array $choices, array $notes ): callable {
 		$inputs = (array) ( $definition['inputs'] ?? array() );
-		return static fn( array $tree ): string => Working::leading( $tree, $inputs, $choices );
+		return static fn( array $tree ): string => Working::leading( $tree, $inputs, $choices, $notes );
 	}
 }
