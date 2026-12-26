@@ -91,7 +91,8 @@ final class Rest {
 		}
 		$definition = $definition['definition'];
 
-		$parsed = Inputs::parse( $definition['inputs'], is_array( $typed ) ? $typed : array() );
+		$units  = $body['units'] ?? array();
+		$parsed = Inputs::parse( $definition['inputs'], is_array( $typed ) ? $typed : array(), is_array( $units ) ? $units : array() );
 		if ( empty( $parsed['ok'] ) || ! isset( $parsed['values'] ) ) {
 			return self::error(
 				'perfqty_bad_input',
@@ -101,7 +102,7 @@ final class Rest {
 			);
 		}
 
-		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array() );
+		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array(), $parsed['notes'] ?? array() );
 		if ( empty( $result['ok'] ) ) {
 			$code = (string) $result['code'];
 			return self::error(
@@ -201,7 +202,8 @@ final class Rest {
 			);
 		}
 		$typed  = $body['inputs'] ?? array();
-		$parsed = Inputs::parse( (array) $definition['inputs'], is_array( $typed ) ? $typed : array() );
+		$units  = $body['units'] ?? array();
+		$parsed = Inputs::parse( (array) $definition['inputs'], is_array( $typed ) ? $typed : array(), is_array( $units ) ? $units : array() );
 		if ( empty( $parsed['ok'] ) || ! isset( $parsed['values'] ) ) {
 			return self::error(
 				'perfqty_bad_input',
@@ -210,7 +212,7 @@ final class Rest {
 				array( 'errors' => (object) ( $parsed['errors'] ?? array() ) )
 			);
 		}
-		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array() );
+		$result = Calculation::run( $definition, $parsed['values'], $parsed['choices'] ?? array(), $parsed['notes'] ?? array() );
 		if ( empty( $result['ok'] ) ) {
 			$code = (string) $result['code'];
 			$line = (int) $result['line'];
@@ -288,6 +290,10 @@ final class Rest {
 					),
 					(array) $input['options']
 				);
+			}
+			if ( ! empty( $input['units'] ) ) {
+				// Names in order, never the factors (F11).
+				$field['units'] = array_map( static fn( $u ): string => (string) $u['unit'], (array) $input['units'] );
 			}
 			$fields[] = $field;
 		}

@@ -425,6 +425,8 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'straight', 'diagonal' ), array_column( $stored['inputs'][2]['options'], 'key' ) );
 		$this->assertSame( 1.15, $stored['inputs'][2]['options'][1]['value'] );
 		$this->assertSame( array( 'diagonal' ), $stored['lines'][2]['show_if']['is'] );
+		// The editor's unit fields come with F11's second part; until then a save drops the units.
+		unset( $floor['inputs'][1]['units'] );
 		$this->assertSame( $floor['inputs'], $stored['inputs'] );
 		$this->assertSame( $floor['lines'], $stored['lines'] );
 	}
