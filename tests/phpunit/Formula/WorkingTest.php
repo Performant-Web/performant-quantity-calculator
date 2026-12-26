@@ -149,4 +149,53 @@ class WorkingTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft; ', Working::leading( $tree, $inputs, array(), $notes ) );
 	}
+
+	/**
+	 * Two used choices appear in input order (B before A), not in the order the formula names them (A before B).
+	 */
+	public function test_leading_two_used_choices_come_in_input_order() {
+		$inputs  = array(
+			array(
+				'key'     => 'b_choice',
+				'label'   => 'Second',
+				'type'    => 'choice',
+				'options' => array(
+					array(
+						'key'   => 'x',
+						'label' => 'Ex',
+						'value' => 2.0,
+					),
+				),
+			),
+			array(
+				'key'     => 'a_choice',
+				'label'   => 'First',
+				'type'    => 'choice',
+				'options' => array(
+					array(
+						'key'   => 'y',
+						'label' => 'Why',
+						'value' => 0.5,
+					),
+				),
+			),
+		);
+		$tree    = array(
+			'type'  => 'op',
+			'op'    => '*',
+			'left'  => array(
+				'type' => 'key',
+				'name' => 'a_choice',
+			),
+			'right' => array(
+				'type' => 'key',
+				'name' => 'b_choice',
+			),
+		);
+		$choices = array(
+			'a_choice' => 'y',
+			'b_choice' => 'x',
+		);
+		$this->assertSame( 'Second: Ex = 2; First: Why = 0.5; ', Working::leading( $tree, $inputs, $choices ) );
+	}
 }
