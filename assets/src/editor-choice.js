@@ -58,6 +58,15 @@ function perfqtyChoiceExtra( row, data ) {
 		}
 		return;
 	}
+	const sample = {};
+	row.querySelectorAll( '[data-perfqty-sample] [name]' ).forEach(
+		( field ) => {
+			sample[ /\[([a-z_]+)\]$/.exec( field.name )[ 1 ] ] = field.value;
+		}
+	);
+	if ( sample.product_id || sample.label || sample.max_per_order > 1 ) {
+		data.sample = sample;
+	}
 	const select = row.querySelector( '[data-perfqty-condition] select' );
 	if ( select && select.value !== '' ) {
 		data.show_if = {

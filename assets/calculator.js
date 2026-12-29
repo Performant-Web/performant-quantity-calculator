@@ -91,12 +91,57 @@ function perfqtyTable( rows, labels ) {
 	return table;
 }
 
+// The line numbers of the ticked samples in a drawn list (F12).
 // eslint-disable-next-line no-unused-vars -- used by the script it is built into.
-function drawList( region, answer, labels ) {
+function perfqtyTicked( region ) {
+	return Array.from(
+		region.querySelectorAll( 'input[data-perfqty-sample]:checked' )
+	).map( ( box ) => Number( box.dataset.perfqtySample ) );
+}
+
+// Under the table, one check box per sample; a sample that is not ok is disabled with its state text beside it (F12).
+function perfqtySamples( samples, labels, onTick ) {
+	const group = perfqtyEl( 'fieldset', '', 'perfqty-samples' );
+	group.appendChild( perfqtyEl( 'legend', labels.samples ) );
+	samples.forEach( ( sample ) => {
+		const ok = sample.state === 'ok';
+		const label = perfqtyEl( 'label', '', 'perfqty-sample' );
+		const box = document.createElement( 'input' );
+		box.type = 'checkbox';
+		box.dataset.perfqtySample = String( sample.line );
+		box.checked = ok && !! sample.selected;
+		box.disabled = ! ok;
+		box.addEventListener( 'change', onTick );
+		label.appendChild( box );
+		label.appendChild(
+			document.createTextNode(
+				' ' + labels.addSample.replace( '%s', sample.label ) + ' '
+			)
+		);
+		if ( ok ) {
+			label.appendChild( perfqtyEl( 'span' ) ).innerHTML =
+				sample.price_html || '';
+		} else {
+			label.appendChild(
+				perfqtyEl( 'span', sample.state_text, 'perfqty-state' )
+			);
+		}
+		group.appendChild( label );
+	} );
+	return group;
+}
+
+// eslint-disable-next-line no-unused-vars -- used by the script it is built into.
+function drawList( region, answer, labels, onTick ) {
 	region.textContent = '';
 	const rows = Array.isArray( answer.rows ) ? answer.rows : [];
 	if ( rows.length ) {
 		region.appendChild( perfqtyTable( rows, labels ) );
+		if ( Array.isArray( answer.samples ) && answer.samples.length ) {
+			region.appendChild(
+				perfqtySamples( answer.samples, labels, onTick )
+			);
+		}
 		const total = perfqtyEl( 'p', '', 'perfqty-total' );
 		total.appendChild( document.createTextNode( labels.estimated + ' ' ) );
 		total.appendChild( perfqtyEl( 'span' ) ).innerHTML =
@@ -117,7 +162,7 @@ function drawList( region, answer, labels ) {
 	}
 	region.appendChild( perfqtyEl( 'p', answer.note, 'perfqty-note' ) );
 }
-/* global perfqtyLabels, drawList, perfqtyEl */
+/* global perfqtyLabels, drawList, perfqtyEl, perfqtyTicked */
 /*
  * The front-end calculator (SPEC §8 F3 and F4): sets up each form on the page, asks POST /calculate
  * for the list and shows every state of F4's table. Nothing is sent on page load or before the shopper types.
@@ -134,6 +179,8 @@ function perfqtyListLabels( labels ) {
 		nothing: labels.nothing,
 		regularTotal: labels.regularTotal,
 		save: labels.save,
+		samples: labels.samples,
+		addSample: labels.addSample,
 		estimated: parts[ 0 ].trim(),
 		delivery: ( parts[ 1 ] || '' ).replace( /^\.\s*/, '' ),
 	};
@@ -276,6 +323,7 @@ function perfqtySetup( root ) {
 		last: null,
 		listed: false,
 		added: null,
+		ticked: [],
 	};
 
 	const unitSelects = () =>
@@ -394,20 +442,22 @@ function perfqtySetup( root ) {
 	const show = ( answer ) => {
 		region.removeAttribute( 'aria-busy' );
 		region.classList.remove( 'perfqty-stale' );
-		drawList( region, answer, listLabels );
+		drawList( region, answer, listLabels, onTick );
 		if ( state.added ) {
 			region.insertBefore( state.added, region.firstChild );
 		}
 		state.listed = true;
+		state.ticked = perfqtyTicked( region );
 		const rows = Array.isArray( answer.rows ) ? answer.rows : [];
-		const n = answer.addable || 0;
+		// The button counts the rows and the ticked samples that can be added (F12).
+		const extra = answer.addable_samples || 0;
+		const n = ( answer.addable || 0 ) + extra;
+		const all = rows.length + extra;
 		add.disabled = n < 1;
 		add.textContent = labels.addToCart;
 		if ( n > 0 ) {
-			const text = n === rows.length ? labels.addAll : labels.addSome;
-			add.textContent = text
-				.replace( '%1$s', n )
-				.replace( '%2$s', rows.length );
+			const text = n === all ? labels.addAll : labels.addSome;
+			add.textContent = text.replace( '%1$s', n ).replace( '%2$s', all );
 		}
 	};
 	const retry = () => send( state.last );
@@ -581,9 +631,20 @@ function perfqtySetup( root ) {
 		if ( unitSelects().length ) {
 			body.units = units;
 		}
+		if ( state.ticked.length ) {
+			body.samples = state.ticked;
+		}
 		return body;
 	};
 	const complete = () => inputs().every( ( i ) => i.value !== '' );
+	// A tick is a change to a field: the list is asked for again after the delay (F4, F12).
+	const onTick = () => {
+		state.ticked = perfqtyTicked( region );
+		clearTimeout( state.timer );
+		region.classList.add( 'perfqty-stale' );
+		add.disabled = true;
+		state.timer = setTimeout( () => send( request() ), PERFQTY_DELAY );
+	};
 
 	inputs().forEach( perfqtyPrepareField );
 	add.addEventListener( 'click', addToCart );

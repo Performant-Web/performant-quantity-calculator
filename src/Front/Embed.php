@@ -155,6 +155,9 @@ final class Embed {
 			'addAll'       => __( 'Add %1$s items to cart', 'performant-quantity-calculator-for-woocommerce' ),
 			/* translators: 1: how many items can be added, 2: how many items are in the list. */
 			'addSome'      => __( 'Add %1$s of %2$s items to cart', 'performant-quantity-calculator-for-woocommerce' ),
+			'samples'      => __( 'Samples', 'performant-quantity-calculator-for-woocommerce' ),
+			/* translators: %s: the sample's label. */
+			'addSample'    => __( 'Add a sample of %s', 'performant-quantity-calculator-for-woocommerce' ),
 			'nothing'      => __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ),
 			'notAvailable' => __( 'Not available online', 'performant-quantity-calculator-for-woocommerce' ),
 			'outOfStock'   => __( 'Out of stock', 'performant-quantity-calculator-for-woocommerce' ),

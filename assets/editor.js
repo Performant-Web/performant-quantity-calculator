@@ -91,12 +91,57 @@ function perfqtyTable( rows, labels ) {
 	return table;
 }
 
+// The line numbers of the ticked samples in a drawn list (F12).
 // eslint-disable-next-line no-unused-vars -- used by the script it is built into.
-function drawList( region, answer, labels ) {
+function perfqtyTicked( region ) {
+	return Array.from(
+		region.querySelectorAll( 'input[data-perfqty-sample]:checked' )
+	).map( ( box ) => Number( box.dataset.perfqtySample ) );
+}
+
+// Under the table, one check box per sample; a sample that is not ok is disabled with its state text beside it (F12).
+function perfqtySamples( samples, labels, onTick ) {
+	const group = perfqtyEl( 'fieldset', '', 'perfqty-samples' );
+	group.appendChild( perfqtyEl( 'legend', labels.samples ) );
+	samples.forEach( ( sample ) => {
+		const ok = sample.state === 'ok';
+		const label = perfqtyEl( 'label', '', 'perfqty-sample' );
+		const box = document.createElement( 'input' );
+		box.type = 'checkbox';
+		box.dataset.perfqtySample = String( sample.line );
+		box.checked = ok && !! sample.selected;
+		box.disabled = ! ok;
+		box.addEventListener( 'change', onTick );
+		label.appendChild( box );
+		label.appendChild(
+			document.createTextNode(
+				' ' + labels.addSample.replace( '%s', sample.label ) + ' '
+			)
+		);
+		if ( ok ) {
+			label.appendChild( perfqtyEl( 'span' ) ).innerHTML =
+				sample.price_html || '';
+		} else {
+			label.appendChild(
+				perfqtyEl( 'span', sample.state_text, 'perfqty-state' )
+			);
+		}
+		group.appendChild( label );
+	} );
+	return group;
+}
+
+// eslint-disable-next-line no-unused-vars -- used by the script it is built into.
+function drawList( region, answer, labels, onTick ) {
 	region.textContent = '';
 	const rows = Array.isArray( answer.rows ) ? answer.rows : [];
 	if ( rows.length ) {
 		region.appendChild( perfqtyTable( rows, labels ) );
+		if ( Array.isArray( answer.samples ) && answer.samples.length ) {
+			region.appendChild(
+				perfqtySamples( answer.samples, labels, onTick )
+			);
+		}
 		const total = perfqtyEl( 'p', '', 'perfqty-total' );
 		total.appendChild( document.createTextNode( labels.estimated + ' ' ) );
 		total.appendChild( perfqtyEl( 'span' ) ).innerHTML =
@@ -176,6 +221,15 @@ function perfqtyChoiceExtra( row, data ) {
 			}
 		}
 		return;
+	}
+	const sample = {};
+	row.querySelectorAll( '[data-perfqty-sample] [name]' ).forEach(
+		( field ) => {
+			sample[ /\[([a-z_]+)\]$/.exec( field.name )[ 1 ] ] = field.value;
+		}
+	);
+	if ( sample.product_id || sample.label || sample.max_per_order > 1 ) {
+		data.sample = sample;
 	}
 	const select = row.querySelector( '[data-perfqty-condition] select' );
 	if ( select && select.value !== '' ) {
@@ -650,7 +704,7 @@ function perfqtyChoiceSetup() {
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
-/* global drawList, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
+/* global drawList, perfqtyTicked, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
 const perfqtySettings = window.perfqtyEditor;
 const perfqtyReserved = [
 	'ceil',
@@ -963,7 +1017,13 @@ function perfqtyOnLabelInput( event ) {
 
 /* ---- The test panel ---- */
 
-const perfqtyPanel = { typed: {}, units: {}, fields: null, results: null };
+const perfqtyPanel = {
+	typed: {},
+	units: {},
+	ticked: [],
+	fields: null,
+	results: null,
+};
 
 // The test panel's unit switch for a number input with other units (F11).
 function perfqtyUnitControl( data ) {
@@ -1120,11 +1180,21 @@ function perfqtyRunTest() {
 				definition: perfqtyDefinition(),
 				inputs,
 				units,
+				samples: perfqtyPanel.ticked,
 			},
 		} )
-		.then( ( answer ) =>
-			drawList( perfqtyPanel.results, answer, perfqtySettings.list )
-		)
+		.then( ( answer ) => {
+			drawList(
+				perfqtyPanel.results,
+				answer,
+				perfqtySettings.list,
+				() => {
+					perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+					perfqtyRunTest();
+				}
+			);
+			perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+		} )
 		.catch( perfqtyShowError );
 }
 

@@ -177,3 +177,20 @@
 		inline-size: auto;
 	}
 }
+
+/* "Offer a sample" part of a line (F12). */
+#perfqty-calculator [data-perfqty-sample] {
+	min-width: 14em;
+}
+
+#perfqty-calculator [data-perfqty-sample] input[type="text"],
+#perfqty-calculator [data-perfqty-sample] select {
+	display: block;
+	width: 100%;
+	margin-bottom: 4px;
+}
+
+#perfqty-calculator .perfqty-samples {
+	border: 0;
+	padding: 0;
+}

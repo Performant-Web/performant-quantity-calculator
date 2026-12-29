@@ -2,7 +2,7 @@
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
-/* global drawList, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
+/* global drawList, perfqtyTicked, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
 const perfqtySettings = window.perfqtyEditor;
 const perfqtyReserved = [
 	'ceil',
@@ -315,7 +315,13 @@ function perfqtyOnLabelInput( event ) {
 
 /* ---- The test panel ---- */
 
-const perfqtyPanel = { typed: {}, units: {}, fields: null, results: null };
+const perfqtyPanel = {
+	typed: {},
+	units: {},
+	ticked: [],
+	fields: null,
+	results: null,
+};
 
 // The test panel's unit switch for a number input with other units (F11).
 function perfqtyUnitControl( data ) {
@@ -472,11 +478,21 @@ function perfqtyRunTest() {
 				definition: perfqtyDefinition(),
 				inputs,
 				units,
+				samples: perfqtyPanel.ticked,
 			},
 		} )
-		.then( ( answer ) =>
-			drawList( perfqtyPanel.results, answer, perfqtySettings.list )
-		)
+		.then( ( answer ) => {
+			drawList(
+				perfqtyPanel.results,
+				answer,
+				perfqtySettings.list,
+				() => {
+					perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+					perfqtyRunTest();
+				}
+			);
+			perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+		} )
 		.catch( perfqtyShowError );
 }
 

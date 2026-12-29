@@ -133,6 +133,8 @@ final class EditorForm {
 				echo '<td' . $cell . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed strings.
 				if ( 'show_if' === $field ) {
 					EditorChoice::condition( $i, $row, $errs, $inputs );
+				} elseif ( 'sample' === $field ) {
+					EditorSample::render( $i, $row, $errs );
 				} else {
 					$kind = 'type' === $field ? 'select' : self::type( $field );
 					$opts = array(
@@ -183,7 +185,7 @@ final class EditorForm {
 	 * @param mixed                $value Value.
 	 * @param array<string,string> $errs  Errors, by path.
 	 * @param string               $type  text, number, textarea, checkbox, select or product.
-	 * @param array<string, mixed> $opts  `choices` (value to text) of a select; `disabled`; `suffix` for an id that would repeat.
+	 * @param array<string, mixed> $opts  `choices` (value to text) of a select; `disabled`; `placeholder`; `suffix` for an id that would repeat.
 	 */
 	public static function field( string $path, string $label, $value, array $errs, string $type, array $opts = array() ): void {
 		$slug  = str_replace( '.', '-', $path ) . ( $opts['suffix'] ?? '' );
@@ -193,6 +195,9 @@ final class EditorForm {
 		$attrs = sprintf( 'id="%s" name="%s"', esc_attr( $id ), esc_attr( $name ) ) . ( empty( $opts['disabled'] ) ? '' : ' disabled' );
 		if ( ! empty( $opts['suffix'] ) ) {
 			$attrs .= sprintf( ' data-perfqty-id-suffix="%s"', esc_attr( $opts['suffix'] ) );
+		}
+		if ( ! empty( $opts['placeholder'] ) ) {
+			$attrs .= sprintf( ' placeholder="%s"', esc_attr( (string) $opts['placeholder'] ) );
 		}
 		if ( null !== $error ) {
 			$attrs .= sprintf( ' aria-invalid="true" aria-describedby="perfqty-err-%s"', esc_attr( $slug ) );
@@ -296,6 +301,7 @@ final class EditorForm {
 			'multiple'   => __( 'Sold in multiples of', 'performant-quantity-calculator-for-woocommerce' ),
 			'explain'    => __( 'Explanation', 'performant-quantity-calculator-for-woocommerce' ),
 			'show_if'    => __( 'Show only when', 'performant-quantity-calculator-for-woocommerce' ),
+			'sample'     => __( 'Offer a sample', 'performant-quantity-calculator-for-woocommerce' ),
 		);
 	}
 }
