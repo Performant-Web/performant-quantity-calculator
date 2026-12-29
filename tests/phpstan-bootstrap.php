@@ -65,6 +65,12 @@ class WC_Product_Variation extends WC_Product {
 }
 class WC_Cart {
 	/**
+	 * @return array<string, array<string, mixed>>
+	 */
+	public function get_cart(): array {
+		return array();
+	}
+	/**
 	 * @param array<string, string> $variation
 	 * @param array<string, mixed>  $cart_item_data
 	 */

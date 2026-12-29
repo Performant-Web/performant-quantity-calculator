@@ -684,7 +684,8 @@ There is no custom table, no transient, no uploads folder and no user meta. Caps
 | `src/Admin/Editor.php`, `src/Admin/EditorForm.php`, `assets/src/editor.js`, `assets/editor.css` | F1 | shop manager, subscriber (refused) |
 | `assets/src/list.js` | F1 (the test panel), F4 | shop manager, logged-out shopper |
 | `src/Admin/Screen.php`, `src/Status.php` | F6, F7 | shop manager, subscriber (refused) |
-| `src/Rest.php` | F1, F3, F4, F5 | shop manager, editor, logged-out shopper, subscriber (refused on admin routes) |
+| `src/Definition/LineRules.php` | F1, F12 | shop manager |
+| `src/RestRequest.php`, `src/Rest.php` | F1, F3, F4, F5 | shop manager, editor, logged-out shopper, subscriber (refused on admin routes) |
 | `src/Cli.php` | F7 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
@@ -824,7 +825,7 @@ Edge cases to test, each with its expected result: a choice input whose option i
 4. **WooCommerce's version numbers** for the readme header ("WC requires at least", "WC tested up to"). **Settled in issue #81: "WC requires at least 11.2" (`Requirements::MIN_WC`, the version the plugin checks; it is not the release before the tested one) and "WC tested up to 11.3" (the version CI installs, `.github/workflows/ci.yml`; the main file's header says the same). Both move together with CI's pin.**
 
 6. **Units (F11).** **Settled in milestone 9 (#124): no table of common unit pairs ships.** The owner types the factor, because a wrong factor in a shipped table would round a quantity wrongly (Must never 1) and we have no source to check one against.
-7. **Cart quantities of a product and of a variation (F12).** Does the cart count a variation's quantity under its variation id or its parent's, for `order_limit` and for `limited`? To be settled in the first issue of milestone 10 with a test on a variation sample; the spec's rule is "the quantity of that product or variation in the cart".
+7. **Cart quantities of a product and of a variation (F12).** **Settled in milestone 10 (#126): a cart quantity is counted under the exact product the sample names.** A cart item counts when its `variation_id` (or, for a simple product, its `product_id` with `variation_id` 0) equals the sample's `product_id`, summed over every cart line; so a variation sample counts only that variation, not its parent or sibling variations. This is WooCommerce's own rule in `WC_Cart::add_to_cart()`, which finds an existing line by the product and variation together. Test: `SamplesTest::test_a_variation_sample_is_counted_under_its_own_id`.
 
 ## 16. Sources
 
