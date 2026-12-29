@@ -28,3 +28,24 @@
 .perfqty-results tr{margin-block-end:1em;border-block-end:1px solid currentcolor}
 .perfqty-results td[data-label]::before{content:attr(data-label) " ";font-weight:bold}
 }
+
+/* Samples group under the table (F12). */
+.perfqty-samples {
+	margin: 1em 0;
+	padding: 0;
+	border: 0;
+}
+
+.perfqty-samples legend {
+	font-weight: 600;
+	padding: 0;
+}
+
+.perfqty-sample {
+	display: block;
+	margin: 0.25em 0;
+}
+
+.perfqty-sample .perfqty-state {
+	margin-left: 0.5em;
+}

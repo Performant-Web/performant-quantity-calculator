@@ -10,6 +10,7 @@ namespace Performant\QuantityCalculator\Tests;
 use Performant\QuantityCalculator\Front\Embed;
 use Performant\QuantityCalculator\Plugin;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
 use WP_UnitTestCase;
 
 /**
@@ -231,5 +232,14 @@ class EmbedTest extends WP_UnitTestCase {
 		);
 		Embed::render( $id );
 		$this->assertFalse( $loaded );
+	}
+
+	public function test_the_floor_page_before_interaction_holds_no_sample_product_id_or_price() {
+		$floor = CalculatorsV02Fixture::floor();
+		$html  = Embed::render( $floor['calculator'] );
+		$this->assertStringNotContainsString( 'sample', strtolower( $html ) );
+		$this->assertStringNotContainsString( (string) $floor['products']['tile_sample'], $html );
+		$this->assertStringNotContainsString( '1.00', $html );
+		$this->assertStringNotContainsString( 'perfqty-samples', $html );
 	}
 }
