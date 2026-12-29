@@ -47,9 +47,10 @@ final class CartAdder {
 	 *
 	 * @param array<int, array<string, mixed>> $calc_rows Rows from Calculation::run(); the product ids come from here.
 	 * @param array<int, array<string, mixed>> $rows      ProductCheck::rows() for them.
-	 * @return array{added: array<int, array{label: string, quantity: int}>, not_added: array<int, array{label: string, quantity: int, reason: string}>}
+	 * @param array<int, array<string, mixed>> $samples   The ticked samples (Samples::entries(), selected only), added after the rows.
+	 * @return array{added: array<int, array<string, mixed>>, not_added: array<int, array<string, mixed>>}
 	 */
-	public function add( array $calc_rows, array $rows ): array {
+	public function add( array $calc_rows, array $rows, array $samples = array() ): array {
 		$product_ids = array();
 		foreach ( $calc_rows as $calc ) {
 			$product_ids[ (int) $calc['line'] ] = (int) ( $calc['product_id'] ?? 0 );
@@ -68,6 +69,22 @@ final class CartAdder {
 				$added[] = compact( 'label', 'quantity' );
 			} else {
 				$not_added[] = compact( 'label', 'quantity', 'reason' );
+			}
+		}
+		foreach ( $samples as $sample ) {
+			// Asked again now: an earlier sample may have used up the limit per order (F12).
+			$id     = (int) $sample['product_id'];
+			$now    = Samples::state( $this->check, $id, (int) $sample['max_per_order'] );
+			$reason = 'ok' === $now['state'] ? $this->add_row( $id, 1 ) : $now['text'];
+			$entry  = array(
+				'label'    => (string) $sample['label'],
+				'quantity' => 1,
+				'sample'   => true,
+			);
+			if ( null === $reason ) {
+				$added[] = $entry;
+			} else {
+				$not_added[] = $entry + array( 'reason' => $reason );
 			}
 		}
 		$this->restore_errors( $kept );

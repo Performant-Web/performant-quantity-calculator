@@ -8,8 +8,8 @@
 namespace Performant\QuantityCalculator;
 
 use Performant\QuantityCalculator\Definition\InputRules;
+use Performant\QuantityCalculator\Definition\LineRules;
 use Performant\QuantityCalculator\Formula\Parser;
-use WC_Product_Variation;
 
 /**
  * Checks what the owner typed, in the order of F1's field table, and returns every error.
@@ -136,7 +136,7 @@ final class Definition {
 			$item = is_array( $item ) ? $item : array();
 			$p    = "lines.$i.";
 			$id   = absint( $item['product_id'] ?? 0 );
-			$err  = self::product_error( $id, $parents, $load );
+			$err  = LineRules::product_error( $id, $parents, $load );
 			if ( null !== $err ) {
 				$errors[ $p . 'product_id' ] = $err;
 			}
@@ -146,7 +146,7 @@ final class Definition {
 			if ( empty( $parsed['ok'] ) ) {
 				$errors[ $p . 'formula' ] = (string) $parsed['message'];
 			}
-			$entry = array(
+			$entry  = array(
 				'product_id' => $id,
 				'label'      => $label,
 				'formula'    => $formula,
@@ -154,7 +154,11 @@ final class Definition {
 				'multiple'   => self::multiple( $item['multiple'] ?? 1, $p . 'multiple', $errors ),
 				'explain'    => self::text( $item['explain'] ?? '', 200, $p . 'explain', $errors ),
 			);
-			$show  = self::show_if( $item['show_if'] ?? null, $choices, $p . 'show_if', $errors );
+			$sample = LineRules::sample( $item['sample'] ?? null, $id, $p . 'sample.', $errors, $parents, $load );
+			if ( null !== $sample ) {
+				$entry['sample'] = $sample;
+			}
+			$show = self::show_if( $item['show_if'] ?? null, $choices, $p . 'show_if', $errors );
 			if ( null !== $show ) {
 				$entry['show_if'] = $show;
 			}
@@ -188,35 +192,6 @@ final class Definition {
 			'input' => $input,
 			'is'    => $is,
 		);
-	}
-
-	/**
-	 * Why a product cannot be a line, or null when it can. One wc_get_product() per product and parent.
-	 *
-	 * @param int              $id      Product id.
-	 * @param array<int, bool> $parents Parent ids already checked, by id (filled here).
-	 * @param callable         $load    Loads a product by id.
-	 */
-	private static function product_error( int $id, array &$parents, callable $load ): ?string {
-		$refused = __( 'Choose a simple product or one variation.', 'performant-quantity-calculator-for-woocommerce' );
-		$product = $id > 0 ? $load( $id ) : false;
-		if ( ! $product || 'publish' !== $product->get_status() ) {
-			return $refused;
-		}
-		if ( $product instanceof WC_Product_Variation ) {
-			$parent_id = $product->get_parent_id();
-			if ( ! isset( $parents[ $parent_id ] ) ) {
-				$parent                = $load( $parent_id );
-				$parents[ $parent_id ] = $parent && $parent->is_type( 'variable' ) && 'publish' === $parent->get_status();
-			}
-			if ( ! $parents[ $parent_id ] ) {
-				return $refused;
-			}
-			return in_array( '', array_map( 'strval', $product->get_attributes() ), true )
-				? __( 'This variation leaves an attribute open. Choose a variation with every attribute set.', 'performant-quantity-calculator-for-woocommerce' )
-				: null;
-		}
-		return $product->is_type( 'simple' ) ? null : $refused;
 	}
 
 	/**

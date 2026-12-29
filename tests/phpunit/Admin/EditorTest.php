@@ -426,7 +426,8 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( 1.15, $stored['inputs'][2]['options'][1]['value'] );
 		$this->assertSame( array( 'diagonal' ), $stored['lines'][2]['show_if']['is'] );
 		$this->assertSame( $floor['inputs'], $stored['inputs'] );
-		$this->assertSame( $floor['lines'], $stored['lines'] );
+		// The editor has no sample part yet (F12 part 2), so a saved form carries none.
+		$this->assertSame( array_map( static fn( array $l ): array => array_diff_key( $l, array( 'sample' => 1 ) ), $floor['lines'] ), $stored['lines'] );
 	}
 
 	public function test_the_blank_rows_of_the_form_change_nothing() {

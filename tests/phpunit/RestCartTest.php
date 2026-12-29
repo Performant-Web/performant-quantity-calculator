@@ -8,6 +8,7 @@
 namespace Performant\QuantityCalculator\Tests;
 
 use Performant\QuantityCalculator\Definition;
+use Performant\QuantityCalculator\Samples;
 use Performant\QuantityCalculator\Tests\Doubles\CountingCart;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
 use WP_REST_Request;
@@ -233,6 +234,58 @@ class RestCartTest extends WP_UnitTestCase {
 		WC()->cart = $cart;
 		$this->cart( $this->ids['calculators']['wall'], $this->values() );
 		$this->assertSame( 4, $cart->calls );
+	}
+
+	/**
+	 * Floor values, layout Straight.
+	 *
+	 * @return array<string, string>
+	 */
+	private function floor_values(): array {
+		return array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => 'straight',
+		);
+	}
+
+	public function test_floor_sample_goes_into_the_cart_at_its_own_price() {
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$res   = $this->cart( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertCount( 3, $data['added'] );
+		$this->assertTrue( $data['added'][2]['sample'] );
+		$this->assertSame( array(), $data['not_added'] );
+		$quantities = array();
+		foreach ( WC()->cart->get_cart() as $item ) {
+			$quantities[ $item['product_id'] ] = $item['quantity'];
+			$this->assertSame( array(), array_diff( array_keys( $item ), array( 'key', 'product_id', 'variation_id', 'variation', 'quantity', 'data', 'data_hash', 'line_tax_data', 'line_subtotal', 'line_subtotal_tax', 'line_total', 'line_tax' ) ) );
+		}
+		$this->assertSame( 1, $quantities[ $floor['products']['tile_sample'] ] );
+		$this->assertSame( 38, $quantities[ $floor['products']['tile'] ] );
+	}
+
+	public function test_floor_sample_order_limit_refuses_only_the_sample() {
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		WC()->cart->add_to_cart( $floor['products']['tile_sample'], 2 );
+		$res  = $this->cart( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) );
+		$data = $res->get_data();
+		$this->assertCount( 2, $data['added'] );
+		$this->assertCount( 1, $data['not_added'] );
+		$this->assertSame( 'Limit of 2 per order reached', $data['not_added'][0]['reason'] );
+		$this->assertTrue( $data['not_added'][0]['sample'] );
+		$this->assertSame( 2, Samples::in_cart( $floor['products']['tile_sample'] ) );
+	}
+
+	public function test_floor_sample_alone_is_enough_and_a_free_sample_is_free() {
+		$floor  = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$sample = wc_get_product( $floor['products']['tile_sample'] );
+		$sample->set_regular_price( '0.00' );
+		$sample->save();
+		$res = $this->cart( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertEquals( 0, WC()->cart->get_cart_contents()[ array_key_last( WC()->cart->get_cart_contents() ) ]['data']->get_price() );
 	}
 
 	/**
