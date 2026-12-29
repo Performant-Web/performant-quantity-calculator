@@ -5,6 +5,7 @@
 .perfqty-control{display:flex;align-items:center;gap:.5em}
 .perfqty-control input,.perfqty-control select{flex:1;min-width:0;min-height:44px;padding:.5em;font:inherit;color:inherit;background:transparent;border:1px solid currentcolor;border-radius:3px}
 .perfqty-unit{white-space:nowrap}
+.perfqty-control .perfqty-unit-select{flex:0 0 auto;max-width:40%}
 .perfqty-help{opacity:.8}
 .perfqty-error{display:block;font-weight:bold}
 .perfqty-actions{grid-column:1/-1;margin-block:1em 0}

@@ -124,8 +124,10 @@ final class EditorForm {
 		$rows[] = $blank;
 		foreach ( $rows as $i => $row ) {
 			$row    = is_array( $row ) ? $row : array();
-			$choice = 'inputs' === $group && 'choice' === ( $row['type'] ?? 'number' );
-			echo 'inputs' === $group ? '<tr data-perfqty-type="' . ( $choice ? 'choice' : 'number' ) . '">' : '<tr>';
+			$type   = 'inputs' === $group && in_array( $row['type'] ?? '', array( 'choice', 'feet_inches' ), true ) ? (string) $row['type'] : 'number';
+			$choice = 'choice' === $type;
+			$feet   = 'feet_inches' === $type;
+			echo 'inputs' === $group ? '<tr data-perfqty-type="' . esc_attr( $type ) . '">' : '<tr>';
 			foreach ( $labels as $field => $label ) {
 				$cell = 'inputs' === $group ? self::input_cell( $field, $choice ) : '';
 				echo '<td' . $cell . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed strings.
@@ -135,15 +137,18 @@ final class EditorForm {
 					$kind = 'type' === $field ? 'select' : self::type( $field );
 					$opts = array(
 						'choices'  => array(
-							'number' => __( 'Number', 'performant-quantity-calculator-for-woocommerce' ),
-							'choice' => __( 'Choice', 'performant-quantity-calculator-for-woocommerce' ),
+							'number'      => __( 'Number', 'performant-quantity-calculator-for-woocommerce' ),
+							'choice'      => __( 'Choice', 'performant-quantity-calculator-for-woocommerce' ),
+							'feet_inches' => __( 'Feet and inches', 'performant-quantity-calculator-for-woocommerce' ),
 						),
-						'disabled' => $choice && in_array( $field, self::NUMBER_ONLY, true ),
+						'disabled' => ( $choice && in_array( $field, self::NUMBER_ONLY, true ) ) || ( $feet && 'whole' === $field ),
 					);
 					echo 'unit' === $field ? '<div class="perfqty-number">' : '';
-					self::field( "$group.$i.$field", $label, $row[ $field ] ?? '', $errs, $kind, array( 'disabled' => $opts['disabled'] || ( $choice && 'unit' === $field ) ) + $opts );
+					$value = $feet && 'unit' === $field ? 'ft' : ( $row[ $field ] ?? '' );
+					self::field( "$group.$i.$field", $label, $value, $errs, $kind, array( 'disabled' => $opts['disabled'] || ( $choice && 'unit' === $field ) || ( $feet && 'unit' === $field ) ) + $opts );
 					echo 'unit' === $field ? '</div>' : '';
 					if ( 'unit' === $field ) {
+						EditorUnits::panel( $i, $row, $errs, 'number' === $type );
 						EditorChoice::panel( $i, $row, $errs, $choice );
 					}
 				}
@@ -164,7 +169,10 @@ final class EditorForm {
 		if ( 'unit' === $field ) {
 			return $choice ? ' class="perfqty-unit-cell" colspan="5"' : ' class="perfqty-unit-cell"';
 		}
-		return in_array( $field, array( 'min', 'max', 'whole', 'default' ), true ) ? ' class="perfqty-number"' : '';
+		if ( 'whole' === $field ) {
+			return ' class="perfqty-number perfqty-whole"';
+		}
+		return in_array( $field, array( 'min', 'max', 'default' ), true ) ? ' class="perfqty-number"' : '';
 	}
 
 	/**

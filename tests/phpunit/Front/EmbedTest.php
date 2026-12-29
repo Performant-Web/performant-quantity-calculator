@@ -180,6 +180,22 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/<select[^>]*data-(min|max|whole|step)/', $html );
 	}
 
+	public function test_floor_width_has_a_unit_select_and_length_is_a_text_field() {
+		wp_set_current_user( 0 );
+		$floor                    = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$def                      = \Performant\QuantityCalculator\Definition::load( $floor['calculator'] );
+		$def['inputs'][0]['help'] = 'Such as 10 ft 6 in';
+		$checked                  = \Performant\QuantityCalculator\Definition::check( $def );
+		$this->assertTrue( ! empty( $checked['ok'] ) );
+		\Performant\QuantityCalculator\Definition::store( $floor['calculator'], $checked['definition'] );
+		$html = Embed::render( $floor['calculator'] );
+		$this->assertStringContainsString( 'Such as 10 ft 6 in', $html );
+		$this->assertMatchesRegularExpression( '/<select class="perfqty-unit-select" data-perfqty-unit="width" id="[^"]+" aria-label="Unit for Width"><option value="0">ft<\/option><option value="1">m<\/option><\/select>/', $html );
+		$this->assertStringNotContainsString( '3.28084', $html );
+		$this->assertMatchesRegularExpression( '/<input type="text"[^>]*name="length"[^>]*aria-describedby="[^"]*-help"/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<input[^>]*name="length"[^>]*data-(min|max)/', $html );
+	}
+
 	public function test_a_choice_without_a_default_starts_with_choose() {
 		wp_set_current_user( 0 );
 		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();

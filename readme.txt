@@ -38,6 +38,14 @@ All of it is free: no account, no card, no key.
 
 Put the shortcode in the product's description, for example `[performant_quantity_calculator id="123"]`. The Calculators screen shows each calculator's shortcode. In the block editor you can also add the "Quantity calculator" block.
 
+= How do I let shoppers type feet and inches? =
+
+Set the input's Type to "Feet and inches". The shopper types one field, such as `10 ft 6 in`, `10'6"` or `10.5`, and the calculator reads it as feet. If it can't read the text, it says "Enter feet and inches, such as 5 ft 6 in." Add a help line to show an example.
+
+= How do I let shoppers switch units? =
+
+On a number input, add up to 3 "Other units" and type how many of the input's own unit one of them is (for example, 3.28084 feet in a metre). The shopper then sees a drop-down after the field. No conversion table ships, so check the factor yourself.
+
 = How do I write a formula? =
 
 Use the calculator's input keys, numbers, the operators `+`, `-`, `*` and `/`, brackets, and the names `ceil`, `floor`, `round`, `abs`, `sqrt`, `min`, `max` and `pi`. Names are lower case, and there is no power operator, so write `x * x`. A formula that cannot be read is refused when you save it, and the test panel shows what the formula works out for sample values.
@@ -96,6 +104,7 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 
 = 0.1.0 =
 * In development.
+* A shopper can switch the unit of an input and type feet and inches in one field; the editor has an "Other units" table and a "Feet and inches" type.
 * A choice input shows as a drop-down on the page; a page held by a cache redraws it when an option was added.
 * Copy on the list makes a draft copy of a calculator with its saved definition, checks its products, and opens it for editing.
 * A row on sale shows its regular total struck through, and a list with a saving says "You save" the amount; prices are never changed.

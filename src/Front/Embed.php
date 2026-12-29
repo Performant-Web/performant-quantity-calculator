@@ -176,6 +176,8 @@ final class Embed {
 			'notAdded'     => __( 'Not added:', 'performant-quantity-calculator-for-woocommerce' ),
 			'nothingToAdd' => __( 'None of these items can be added to the cart.', 'performant-quantity-calculator-for-woocommerce' ),
 			'viewCart'     => __( 'View cart', 'performant-quantity-calculator-for-woocommerce' ),
+			/* translators: %s: an input's label. */
+			'unitFor'      => __( 'Unit for %s', 'performant-quantity-calculator-for-woocommerce' ),
 			'choose'       => __( 'Choose…', 'performant-quantity-calculator-for-woocommerce' ),
 			'noscript'     => __( 'This calculator needs JavaScript.', 'performant-quantity-calculator-for-woocommerce' ),
 		);
@@ -231,11 +233,20 @@ final class Embed {
 	 * @param int                  $n     The form's number on the page.
 	 */
 	private static function field( array $input, int $n ): string {
-		$id    = 'perfqty-' . $n . '-' . (string) $input['key'];
-		$help  = (string) ( $input['help'] ?? '' );
-		$html  = '<div class="perfqty-field"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) $input['label'] ) . '</label><span class="perfqty-control">';
-		$html .= 'choice' === ( $input['type'] ?? '' ) ? self::select( $input, $id, '' !== $help ) : self::number( $input, $id, '' !== $help );
-		if ( '' !== (string) ( $input['unit'] ?? '' ) ) {
+		$id   = 'perfqty-' . $n . '-' . (string) $input['key'];
+		$help = (string) ( $input['help'] ?? '' );
+		$type = (string) ( $input['type'] ?? '' );
+		$html = '<div class="perfqty-field"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) $input['label'] ) . '</label><span class="perfqty-control">';
+		if ( 'choice' === $type ) {
+			$html .= self::select( $input, $id, '' !== $help );
+		} elseif ( 'feet_inches' === $type ) {
+			$html .= self::feet_inches( $input, $id, '' !== $help );
+		} else {
+			$html .= self::number( $input, $id, '' !== $help );
+		}
+		if ( ! empty( $input['units'] ) ) {
+			$html .= self::unit_select( $input, $id );
+		} elseif ( '' !== (string) ( $input['unit'] ?? '' ) ) {
 			$html .= '<span class="perfqty-unit">' . esc_html( (string) $input['unit'] ) . '</span>';
 		}
 		$html .= '</span>';
@@ -279,6 +290,38 @@ final class Embed {
 		foreach ( (array) $input['options'] as $option ) {
 			$key   = (string) $option['key'];
 			$html .= '<option value="' . esc_attr( $key ) . '"' . selected( $default, $key, false ) . '>' . esc_html( (string) $option['label'] ) . '</option>';
+		}
+		return $html . '</select>';
+	}
+
+	/**
+	 * A feet-and-inches field: text the server reads (F11). No limits, no step.
+	 *
+	 * @param array<string, mixed> $input    Normalised input.
+	 * @param string               $id       Field id.
+	 * @param bool                 $has_help Whether a help line follows.
+	 */
+	private static function feet_inches( array $input, string $id, bool $has_help ): string {
+		$default = $input['default'] ?? null;
+		$html    = '<input type="text" inputmode="text" autocomplete="off" id="' . esc_attr( $id ) . '" name="' . esc_attr( (string) $input['key'] ) . '"';
+		$html   .= ' value="' . esc_attr( null === $default ? '' : (string) $default ) . '"';
+		$html   .= $has_help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '';
+		return $html . '>';
+	}
+
+	/**
+	 * The unit switch after a field: the input's own unit first, then the others by name, never a factor (F11).
+	 *
+	 * @param array<string, mixed> $input Normalised input.
+	 * @param string               $id    Field id.
+	 */
+	private static function unit_select( array $input, string $id ): string {
+		$names = array_merge( array( (string) $input['unit'] ), array_map( static fn( $u ): string => (string) $u['unit'], (array) $input['units'] ) );
+		/* translators: %s: an input's label. */
+		$name = sprintf( self::labels()['unitFor'], (string) $input['label'] );
+		$html = '<select class="perfqty-unit-select" data-perfqty-unit="' . esc_attr( (string) $input['key'] ) . '" id="' . esc_attr( $id ) . '-unit" aria-label="' . esc_attr( $name ) . '">';
+		foreach ( $names as $i => $unit ) {
+			$html .= '<option value="' . (int) $i . '">' . esc_html( $unit ) . '</option>';
 		}
 		return $html . '</select>';
 	}
