@@ -538,7 +538,8 @@ A choice input has no `min`, `max`, `whole` or `unit`; they are dropped when it 
 - [ ] Given layout sent empty, or as a key that is not an option, then the answer is 400 with "Choose an option." for that field.
 - [ ] Given each row of the F10 error table, then the save is not valid with that text beside the field.
 - [x] Given a page held by the lab's cache, and an option added to the layout input afterwards, then the first calculation redraws the drop-down with the new option, keeps the typed values, and shows F4's "This calculator has been updated…" text.
-- [x] Given a page with the Floor calculator, then the drop-down has a label, the page has no option value, product id or price, and axe-core reports no serious or critical violation.
+- [x] Given a page with the Floor calculator, then the drop-down has a label tied to it with `for`, and sends only the option key: no option value, product id or price.
+- [ ] Given a page with the Floor calculator, then axe-core reports no serious or critical violation. (Release gate: not yet run, needs the axe-core dependency; see #123.)
 - [ ] Given every v0.1 criterion, then it still holds.
 
 **F11 A unit switch, and feet and inches in one field.** Code: `Units` (conversion and the feet-and-inches reading), `Inputs`, `Definition`, `Formula\Working`, `Front\Embed`, `assets/calculator.js`, `assets/src/editor.js`. The plugin ships no conversion table: the owner types the factor.

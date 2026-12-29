@@ -108,7 +108,11 @@ test.describe( 'The list on a page', () => {
 			seedFloor();
 			pageCache( 'on' );
 		} );
-		test.afterEach( () => pageCache( 'off' ) );
+		// The test adds an option to the Floor calculator; reseed it so the next spec starts clean.
+		test.afterEach( () => {
+			pageCache( 'off' );
+			seedFloor();
+		} );
 
 		test( 'a form cached before an input was added is redrawn in place', async ( { page, requestUtils } ) => {
 			const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
