@@ -125,7 +125,7 @@ final class Samples {
 			return 0;
 		}
 		$held = 0;
-		foreach ( (array) $cart->cart_contents as $item ) {
+		foreach ( $cart->get_cart() as $item ) {
 			$variation = (int) ( $item['variation_id'] ?? 0 );
 			$own       = $variation > 0 ? $variation : (int) ( $item['product_id'] ?? 0 );
 			if ( $own === $product_id ) {
