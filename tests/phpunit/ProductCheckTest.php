@@ -10,6 +10,11 @@ namespace Performant\QuantityCalculator\Tests;
 use Performant\QuantityCalculator\Calculation;
 use Performant\QuantityCalculator\Definition;
 use Performant\QuantityCalculator\ProductCheck;
+use Performant\QuantityCalculator\Samples;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
+use WC_Product_Attribute;
+use WC_Product_Variable;
+use WC_Product_Variation;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
 use WP_UnitTestCase;
 
@@ -210,5 +215,51 @@ class ProductCheckTest extends WP_UnitTestCase {
 		);
 		$check->rows( array( $line, array_merge( $line, array( 'line' => 2 ) ) ) );
 		$this->assertCount( 1, $calls );
+	}
+
+	/**
+	 * The offered samples of a one-line definition whose line 1 has this sample product.
+	 *
+	 * @param int $sample_id The sample's product id.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function offered( int $sample_id ): array {
+		$definition = array( 'lines' => array( array( 'sample' => array( 'product_id' => $sample_id ) ) ) );
+		return Samples::entries( $definition, array( array( 'line' => 1 ) ), array( 1 ), new ProductCheck() );
+	}
+
+	public function test_an_out_of_stock_sample_is_offered_with_its_state() {
+		$floor  = CalculatorsV02Fixture::floor();
+		$sample = wc_get_product( $floor['products']['tile_sample'] );
+		$sample->set_manage_stock( false );
+		$sample->set_stock_status( 'outofstock' );
+		$sample->save();
+		$offered = $this->offered( $sample->get_id() );
+		$this->assertCount( 1, $offered );
+		$this->assertSame( 'out_of_stock', $offered[0]['state'] );
+		$this->assertSame( array(), Samples::addable( $offered ), 'Its box is disabled: it is not addable even when ticked.' );
+	}
+
+	public function test_a_variation_sample_with_a_trashed_parent_is_not_offered() {
+		$attribute = new WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( array( 'a', 'b' ) );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$parent = new WC_Product_Variable();
+		$parent->set_name( 'Swatch' );
+		$parent->set_attributes( array( $attribute ) );
+		$parent->set_status( 'publish' );
+		$parent_id = $parent->save();
+		$variation = new WC_Product_Variation();
+		$variation->set_parent_id( $parent_id );
+		$variation->set_attributes( array( 'size' => 'a' ) );
+		$variation->set_regular_price( '2.00' );
+		$variation->set_status( 'publish' );
+		$variation_id = $variation->save();
+
+		$this->assertCount( 1, $this->offered( $variation_id ), 'Offered while the parent is live.' );
+		wp_trash_post( $parent_id );
+		$this->assertSame( array(), $this->offered( $variation_id ) );
 	}
 }
