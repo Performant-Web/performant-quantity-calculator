@@ -593,7 +593,30 @@ class EditorTest extends WP_UnitTestCase {
 			'the own product'   => array( array( 'lines.0.sample.product_id' => 'own' ), 'lines-0-sample-product_id', 'Choose a different product for the sample.' ),
 			'a limit'           => array( array( 'lines.0.sample.max_per_order' => '11' ), 'lines-0-sample-max_per_order', 'Enter a whole number from 1 to 10.' ),
 			'a long label'      => array( array( 'lines.0.sample.label' => str_repeat( 'a', 81 ) ), 'lines-0-sample-label', '80 characters at most.' ),
+			'an open attribute' => array( array( 'lines.0.sample.product_id' => 'open' ), 'lines-0-sample-product_id', 'This variation leaves an attribute open. Choose a variation with every attribute set.' ),
 		);
+	}
+
+	/**
+	 * A variation whose one attribute is left as "Any" (an empty value), for the F12 "open" error.
+	 */
+	private function open_variation(): int {
+		$parent = new \WC_Product_Variable();
+		$parent->set_name( 'Open corner' );
+		$parent->set_status( 'publish' );
+		$attr = new \WC_Product_Attribute();
+		$attr->set_name( 'Angle' );
+		$attr->set_options( array( '90', '45' ) );
+		$attr->set_visible( true );
+		$attr->set_variation( true );
+		$parent->set_attributes( array( $attr ) );
+		$parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_attributes( array( 'angle' => '' ) );
+		$variation->set_status( 'publish' );
+		$variation->save();
+		return $variation->get_id();
 	}
 
 	/**
@@ -608,7 +631,12 @@ class EditorTest extends WP_UnitTestCase {
 	public function test_each_f12_error_is_beside_its_field( $changes, $field, $text ) {
 		$form = $this->floor_form();
 		foreach ( $changes as $path => $value ) {
-			$this->set_at( $form, $path, 'own' === $value ? $form['lines'][0]['product_id'] : $value );
+			if ( 'own' === $value ) {
+				$value = $form['lines'][0]['product_id'];
+			} elseif ( 'open' === $value ) {
+				$value = $this->open_variation();
+			}
+			$this->set_at( $form, $path, $value );
 		}
 		$id = $this->new_calculator();
 		$this->submit( $id, $form );
