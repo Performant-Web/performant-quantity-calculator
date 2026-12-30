@@ -4,7 +4,10 @@
 #   bin/build            write the built files
 #   bin/build --verify   rebuild into a temp folder; exit 1 when a committed built file differs
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# DEV_ROOT checks another checkout with this copy's scripts (as bin/check does), so the
+# build reads and writes the tree it was asked to check, not the folder this script lives in.
+ROOT="${DEV_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+ROOT="$(cd "$ROOT" && pwd)"
 cd "$ROOT"
 
 # build NAME OUTDIR

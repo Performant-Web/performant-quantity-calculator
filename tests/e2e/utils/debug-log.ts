@@ -124,3 +124,41 @@ export function pageCache( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfqty-page-cache.php; wp option delete perfqty_e2e_page_cache'
 	);
 }
+
+/**
+ * The site's language (WPLANG), for textdomain.spec.ts. `de_DE` also copies the test-only translation
+ * (tests/e2e/fixtures/performant-quantity-calculator-for-woocommerce-de_DE.l10n.php) into
+ * wp-content/languages/plugins/; `en_US` removes it and empties WPLANG. WPLANG is written straight to the
+ * options table: `wp option update` refuses a locale without core's own translation installed, and the
+ * test needs only ours.
+ */
+export function siteLanguage( locale: 'de_DE' | 'en_US' ): void {
+	const file = 'performant-quantity-calculator-for-woocommerce-de_DE.l10n.php';
+	const wplang = ( value: string ) =>
+		`wp eval 'global $wpdb; $wpdb->replace( $wpdb->options, array( "option_name" => "WPLANG", "option_value" => "${ value }", "autoload" => "on" ) ); wp_cache_delete( "alloptions", "options" );'`;
+	testsCli(
+		locale === 'de_DE'
+			? `mkdir -p wp-content/languages/plugins && cp wp-content/${ PLUGIN_PATH }tests/e2e/fixtures/${ file } wp-content/languages/plugins/${ file } && ${ wplang( 'de_DE' ) }`
+			: `rm -f wp-content/languages/plugins/${ file }; ${ wplang( '' ) }`
+	);
+}
+
+/**
+ * Test-only mail logger (tests/e2e/fixtures/mail-logger.php, QUALITY §3): `on` copies it into the tests
+ * site's mu-plugins with an empty log, `off` removes it and its log.
+ */
+export function mailLogger( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? `mkdir -p wp-content/mu-plugins && cp wp-content/${ PLUGIN_PATH }tests/e2e/fixtures/mail-logger.php wp-content/mu-plugins/perfqty-mail-logger.php && rm -f wp-content/perfqty-mail.jsonl`
+			: 'rm -f wp-content/mu-plugins/perfqty-mail-logger.php wp-content/perfqty-mail.jsonl'
+	);
+}
+
+export type MailCall = { subject: string; recipients: number; callers: string[] };
+
+/** The wp_mail() calls the logger has caught so far, then emptied. */
+export function mailCalls(): MailCall[] {
+	const lines = testsCli( 'cat wp-content/perfqty-mail.jsonl 2>/dev/null || true; rm -f wp-content/perfqty-mail.jsonl' );
+	return lines.split( '\n' ).filter( ( line ) => line.trim() ).map( ( line ) => JSON.parse( line ) as MailCall );
+}

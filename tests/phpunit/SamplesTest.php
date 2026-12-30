@@ -104,6 +104,14 @@ class SamplesTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( '80 characters at most.', $this->errors( $sample + array( 'label' => str_repeat( 'a', 81 ) ) )['lines.0.sample.label'] );
 
+		$draft = self::factory()->post->create(
+			array(
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertSame( $refused, $this->errors( array( 'product_id' => $draft ) )['lines.0.sample.product_id'] );
+
 		list( $parent, $a ) = $this->variable();
 		$this->assertSame( $refused, $this->errors( array( 'product_id' => $parent ) )['lines.0.sample.product_id'] );
 		$this->assertSame( array(), $this->errors( array( 'product_id' => $a ) ) );
