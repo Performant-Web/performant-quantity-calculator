@@ -2,7 +2,7 @@
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
-/* global drawList, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
+/* global drawList, perfqtyTicked, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
 const perfqtySettings = window.perfqtyEditor;
 const perfqtyReserved = [
 	'ceil',
@@ -315,7 +315,31 @@ function perfqtyOnLabelInput( event ) {
 
 /* ---- The test panel ---- */
 
-const perfqtyPanel = { typed: {}, fields: null, results: null };
+const perfqtyPanel = {
+	typed: {},
+	units: {},
+	ticked: [],
+	fields: null,
+	results: null,
+};
+
+// The test panel's unit switch for a number input with other units (F11).
+function perfqtyUnitControl( data ) {
+	const select = document.createElement( 'select' );
+	select.dataset.unitKey = data.key;
+	select.setAttribute(
+		'aria-label',
+		perfqtySettings.units.labels.unitFor.replace(
+			'%s',
+			data.label || data.key
+		)
+	);
+	[ data.unit || '' ]
+		.concat( data.units.map( ( u ) => u.unit ) )
+		.forEach( ( name, n ) => select.add( new window.Option( name, n ) ) );
+	select.value = perfqtyPanel.units[ data.key ] ?? '0';
+	return select;
+}
 
 function perfqtyRebuildTestFields() {
 	perfqtyRebuildChoices();
@@ -323,10 +347,16 @@ function perfqtyRebuildTestFields() {
 		return;
 	}
 	perfqtyPanel.fields
-		.querySelectorAll( 'input, select' )
+		.querySelectorAll( '[data-key]' )
 		.forEach(
 			( input ) =>
 				( perfqtyPanel.typed[ input.dataset.key ] = input.value )
+		);
+	perfqtyPanel.fields
+		.querySelectorAll( '[data-unit-key]' )
+		.forEach(
+			( select ) =>
+				( perfqtyPanel.units[ select.dataset.unitKey ] = select.value )
 		);
 	perfqtyPanel.fields.textContent = '';
 	perfqtyRows( 'inputs' ).forEach( ( row, i ) => {
@@ -358,7 +388,11 @@ function perfqtyRebuildTestFields() {
 		error.className = 'description';
 		error.dataset.errorFor = data.key;
 		error.style.color = '#b32d2e';
-		wrap.append( label, input, ' ', error );
+		wrap.append( label, input, ' ' );
+		if ( data.type !== 'choice' && data.units ) {
+			wrap.append( perfqtyUnitControl( data ), ' ' );
+		}
+		wrap.append( error );
 		perfqtyPanel.fields.appendChild( wrap );
 	} );
 }
@@ -421,11 +455,16 @@ function perfqtyShowError( error ) {
 
 function perfqtyRunTest() {
 	const inputs = {};
+	const units = {};
+	perfqtyPanel.fields.querySelectorAll( '[data-key]' ).forEach( ( input ) => {
+		inputs[ input.dataset.key ] = input.value;
+		perfqtyPanel.typed[ input.dataset.key ] = input.value;
+	} );
 	perfqtyPanel.fields
-		.querySelectorAll( 'input, select' )
-		.forEach( ( input ) => {
-			inputs[ input.dataset.key ] = input.value;
-			perfqtyPanel.typed[ input.dataset.key ] = input.value;
+		.querySelectorAll( '[data-unit-key]' )
+		.forEach( ( select ) => {
+			units[ select.dataset.unitKey ] = Number( select.value );
+			perfqtyPanel.units[ select.dataset.unitKey ] = select.value;
 		} );
 	perfqtyPanel.fields
 		.querySelectorAll( '[data-error-for]' )
@@ -438,11 +477,22 @@ function perfqtyRunTest() {
 				calculator: perfqtySettings.post,
 				definition: perfqtyDefinition(),
 				inputs,
+				units,
+				samples: perfqtyPanel.ticked,
 			},
 		} )
-		.then( ( answer ) =>
-			drawList( perfqtyPanel.results, answer, perfqtySettings.list )
-		)
+		.then( ( answer ) => {
+			drawList(
+				perfqtyPanel.results,
+				answer,
+				perfqtySettings.list,
+				() => {
+					perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+					perfqtyRunTest();
+				}
+			);
+			perfqtyPanel.ticked = perfqtyTicked( perfqtyPanel.results );
+		} )
 		.catch( perfqtyShowError );
 }
 

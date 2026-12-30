@@ -10,6 +10,7 @@ namespace Performant\QuantityCalculator\Tests;
 use Performant\QuantityCalculator\Front\Embed;
 use Performant\QuantityCalculator\Plugin;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
 use WP_UnitTestCase;
 
 /**
@@ -180,6 +181,22 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/<select[^>]*data-(min|max|whole|step)/', $html );
 	}
 
+	public function test_floor_width_has_a_unit_select_and_length_is_a_text_field() {
+		wp_set_current_user( 0 );
+		$floor                    = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$def                      = \Performant\QuantityCalculator\Definition::load( $floor['calculator'] );
+		$def['inputs'][0]['help'] = 'Such as 10 ft 6 in';
+		$checked                  = \Performant\QuantityCalculator\Definition::check( $def );
+		$this->assertTrue( ! empty( $checked['ok'] ) );
+		\Performant\QuantityCalculator\Definition::store( $floor['calculator'], $checked['definition'] );
+		$html = Embed::render( $floor['calculator'] );
+		$this->assertStringContainsString( 'Such as 10 ft 6 in', $html );
+		$this->assertMatchesRegularExpression( '/<select class="perfqty-unit-select" data-perfqty-unit="width" id="[^"]+" aria-label="Unit for Width"><option value="0">ft<\/option><option value="1">m<\/option><\/select>/', $html );
+		$this->assertStringNotContainsString( '3.28084', $html );
+		$this->assertMatchesRegularExpression( '/<input type="text"[^>]*name="length"[^>]*aria-describedby="[^"]*-help"/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<input[^>]*name="length"[^>]*data-(min|max)/', $html );
+	}
+
 	public function test_a_choice_without_a_default_starts_with_choose() {
 		wp_set_current_user( 0 );
 		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
@@ -215,5 +232,14 @@ class EmbedTest extends WP_UnitTestCase {
 		);
 		Embed::render( $id );
 		$this->assertFalse( $loaded );
+	}
+
+	public function test_the_floor_page_before_interaction_holds_no_sample_product_id_or_price() {
+		$floor = CalculatorsV02Fixture::floor();
+		$html  = Embed::render( $floor['calculator'] );
+		$this->assertStringNotContainsString( 'sample', strtolower( $html ) );
+		$this->assertStringNotContainsString( (string) $floor['products']['tile_sample'], $html );
+		$this->assertStringNotContainsString( '1.00', $html );
+		$this->assertStringNotContainsString( 'perfqty-samples', $html );
 	}
 }

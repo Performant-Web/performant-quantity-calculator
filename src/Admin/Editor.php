@@ -83,6 +83,7 @@ final class Editor {
 				'lines'  => Definition::MAX_LINES,
 			),
 			'choice'   => EditorChoice::script_settings(),
+			'units'    => EditorUnits::script_settings(),
 			'blank'    => array(
 				'inputs' => EditorForm::BLANK_INPUT,
 				'lines'  => EditorForm::BLANK_LINE,
@@ -121,6 +122,9 @@ final class Editor {
 				'save'         => __( 'You save %s.', 'performant-quantity-calculator-for-woocommerce' ),
 				'estimated'    => __( 'Estimated total:', 'performant-quantity-calculator-for-woocommerce' ),
 				'delivery'     => __( 'Delivery, discounts and final taxes are worked out in the cart.', 'performant-quantity-calculator-for-woocommerce' ),
+				'samples'      => __( 'Samples', 'performant-quantity-calculator-for-woocommerce' ),
+				/* translators: %s: the sample's label. */
+				'addSample'    => __( 'Add a sample of %s', 'performant-quantity-calculator-for-woocommerce' ),
 				'nothing'      => __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ),
 			),
 		);
@@ -160,8 +164,13 @@ final class Editor {
 			$extra = array();
 			if ( 'inputs' === $group && 'choice' === $item['type'] ) {
 				$extra['options'] = EditorChoice::posted_options( $row );
+			} elseif ( 'inputs' === $group && 'choice' !== $item['type'] && array() !== EditorUnits::posted( $row ) ) {
+				$extra['units'] = EditorUnits::posted( $row );
 			} elseif ( 'lines' === $group && array() !== EditorChoice::posted_show_if( $row ) ) {
 				$extra['show_if'] = EditorChoice::posted_show_if( $row );
+			}
+			if ( 'lines' === $group && array() !== EditorSample::posted( $row ) ) {
+				$extra['sample'] = EditorSample::posted( $row );
 			}
 			if ( $item !== $blank || array() !== $extra ) {
 				$out[] = $item + $extra;

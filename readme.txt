@@ -38,6 +38,14 @@ All of it is free: no account, no card, no key.
 
 Put the shortcode in the product's description, for example `[performant_quantity_calculator id="123"]`. The Calculators screen shows each calculator's shortcode. In the block editor you can also add the "Quantity calculator" block.
 
+= How do I let shoppers type feet and inches? =
+
+Set the input's Type to "Feet and inches". The shopper types one field, such as `10 ft 6 in`, `10'6"` or `10.5`, and the calculator reads it as feet. If it can't read the text, it says "Enter feet and inches, such as 5 ft 6 in." Add a help line to show an example.
+
+= How do I let shoppers switch units? =
+
+On a number input, add up to 3 "Other units" and type how many of the input's own unit one of them is (for example, 3.28084 feet in a metre). The shopper then sees a drop-down after the field. No conversion table ships, so check the factor yourself.
+
 = How do I write a formula? =
 
 Use the calculator's input keys, numbers, the operators `+`, `-`, `*` and `/`, brackets, and the names `ceil`, `floor`, `round`, `abs`, `sqrt`, `min`, `max` and `pi`. Names are lower case, and there is no power operator, so write `x * x`. A formula that cannot be read is refused when you save it, and the test panel shows what the formula works out for sample values.
@@ -78,6 +86,10 @@ The numbers give a result that cannot be worked out, such as a division by zero,
 
 The store owner changed the calculator after the page was loaded, so the numbers you typed were checked against the old version. Look at your measurements again, then press Calculate to see the new list.
 
+= Can a calculator offer a sample? =
+
+Yes. Under each item in the editor, "Offer a sample" takes a product you made in WooCommerce (a swatch, a tile), an optional label and a limit per order from 1 to 10. On the page, the shopper ticks "Add a sample of ..." and it is added to the cart with the list, at the product's own price and shipping class. Once the cart holds the limit, the sample says "Limit of <n> per order reached".
+
 == External services ==
 
 This plugin makes no request to another site, neither from your server nor from your visitors' browsers, and it loads nothing from a third party. It sends nothing to us.
@@ -96,8 +108,10 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 
 = 0.1.0 =
 * In development.
+* A shopper can switch the unit of an input and type feet and inches in one field; the editor has an "Other units" table and a "Feet and inches" type.
 * A choice input shows as a drop-down on the page; a page held by a cache redraws it when an option was added.
 * Copy on the list makes a draft copy of a calculator with its saved definition, checks its products, and opens it for editing.
+* A line can offer a sample, an ordinary product with its own price: the editor has an "Offer a sample" part, and the page shows a "Samples" group with a check box for each.
 * A row on sale shows its regular total struck through, and a list with a saving says "You save" the amount; prices are never changed.
 * The calculator editor's Inputs and Items tables fit the screen at 1280 px and on a phone, and the empty last item shows the product search.
 * Without WooCommerce 11.2 or newer active, the plugin says so on the Plugins screen and does nothing else.

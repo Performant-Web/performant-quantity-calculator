@@ -133,12 +133,12 @@ test.describe( 'The list on a page', () => {
 			wp( 'eval-file', path.join( __dirname, 'fixtures/change-floor.php' ) );
 			await page.goto( link );
 			await expect( page.getByLabel( 'Layout' ).locator( 'option' ) ).toHaveCount( 2 );
-			await page.getByLabel( 'Length' ).fill( '10' );
-			await page.getByLabel( 'Width' ).fill( '12' );
+			await page.getByLabel( 'Length', { exact: true } ).fill( '10' );
+			await page.getByLabel( 'Width', { exact: true } ).fill( '12' );
 			await expect( page.getByLabel( 'Layout' ).locator( 'option' ) ).toHaveCount( 3 );
 			await expect( page.getByText( 'This calculator has been updated. Check your measurements, then press Calculate.' ) ).toBeVisible();
-			await expect( page.getByLabel( 'Length' ) ).toHaveValue( '10' );
-			await expect( page.getByLabel( 'Width' ) ).toHaveValue( '12' );
+			await expect( page.getByLabel( 'Length', { exact: true } ) ).toHaveValue( '10' );
+			await expect( page.getByLabel( 'Width', { exact: true } ) ).toHaveValue( '12' );
 			await expect( page.getByLabel( 'Layout' ) ).toHaveValue( 'straight' );
 		} );
 
@@ -192,8 +192,8 @@ test.describe( 'A choice input on a page', () => {
 		const requests: string[] = [];
 		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1' ) && requests.push( r.url() ) );
 		await page.goto( await pageLink( requestUtils, 'Floor estimate with calculator' ) );
-		await page.getByLabel( 'Length' ).fill( '10' );
-		await page.getByLabel( 'Width' ).fill( '12' );
+		await page.getByLabel( 'Length', { exact: true } ).fill( '10' );
+		await page.getByLabel( 'Width', { exact: true } ).fill( '12' );
 		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 2 );
 		await expect( page.getByRole( 'cell', { name: 'Trim' } ) ).toHaveCount( 0 );
 		requests.length = 0;
@@ -201,5 +201,27 @@ test.describe( 'A choice input on a page', () => {
 		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 3 );
 		await expect( page.getByRole( 'cell', { name: 'Trim' } ) ).toHaveCount( 1 );
 		expect( requests ).toHaveLength( 1 );
+	} );
+} );
+
+test.describe( 'Units and feet and inches on a page', () => {
+	test.beforeAll( seedFloor );
+	test.afterAll( seedFloor );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'length 10 ft 6 in and width 4 m give Tile 38 with the working, in one column at 400 px', async ( { page, requestUtils } ) => {
+		await page.setViewportSize( { width: 400, height: 900 } );
+		await page.goto( await pageLink( requestUtils, 'Floor estimate with calculator' ) );
+		await page.getByLabel( 'Length', { exact: true } ).fill( '10 ft 6 in' );
+		await page.getByLabel( 'Width', { exact: true } ).fill( '4' );
+		await page.getByLabel( 'Unit for Width' ).selectOption( { label: 'm' } );
+		const row = page.locator( '.perfqty-list tbody tr', { hasText: 'Tile' } );
+		await expect( row ).toContainText( '38' );
+		await expect( page.locator( '.perfqty-list' ) ).toContainText( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft;' );
+		const boxes = await page.locator( '.perfqty-field' ).evaluateAll( ( els ) => els.map( ( e ) => Math.round( e.getBoundingClientRect().left ) ) );
+		expect( new Set( boxes ).size ).toBe( 1 );
 	} );
 } );
