@@ -38,7 +38,7 @@ final class CalculatorsV02Fixture {
 
 	/**
 	 * The Floor calculator (live, waste 10) and two pages, with and without its block (F10). Its
-	 * length is feet and inches and its width has the unit "m" (F11); it has no samples yet (F12).
+	 * length is feet and inches and its width has the unit "m" (F11); its Tile line offers the Tile sample, two per order (F12).
 	 *
 	 * @return array{calculator: int, products: array<string, int>, pages: array<string, int>}
 	 * @throws RuntimeException When the definition, the calculator or a page is not created.
@@ -92,7 +92,18 @@ final class CalculatorsV02Fixture {
 					),
 				),
 				'lines'  => array(
-					$line( 'tile', 'length * width * layout / 4', true, array( 'label' => 'Tile' ) ),
+					$line(
+						'tile',
+						'length * width * layout / 4',
+						true,
+						array(
+							'label'  => 'Tile',
+							'sample' => array(
+								'product_id'    => $products['tile_sample'],
+								'max_per_order' => 2,
+							),
+						)
+					),
 					$line( 'adhesive', 'length * width / 100', false, array( 'label' => 'Adhesive' ) ),
 					$line(
 						'sale_brick',

@@ -43,6 +43,14 @@ final class Problems {
 					'code' => 'unavailable',
 				);
 			}
+			$sample = is_array( $line ) && is_array( $line['sample'] ?? null ) ? absint( $line['sample']['product_id'] ?? 0 ) : 0;
+			if ( $sample > 0 && $check->unavailable( $sample ) ) {
+				$problems[] = array(
+					'line' => $i + 1,
+					'code' => 'unavailable',
+					'part' => 'sample',
+				);
+			}
 		}
 		update_post_meta( $id, CalculatorType::META_PROBLEMS, wp_slash( (string) wp_json_encode( $problems ) ) );
 		update_post_meta( $id, CalculatorType::META_CHECKED, gmdate( self::TIME_FORMAT ) );
