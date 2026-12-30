@@ -186,8 +186,14 @@ test.describe( 'The editor', () => {
 			if ( width === 1280 ) {
 				const rows = await page.locator( '[data-perfqty-rows="inputs"] > tbody > tr' ).evaluateAll( ( trs ) =>
 					trs.map( ( tr ) => {
-						const tallest = Math.max( ...Array.from( tr.querySelectorAll( 'input:not([type="hidden"]), textarea' ) ).map( ( f ) => f.getBoundingClientRect().height ) );
-						return [ tr.getBoundingClientRect().height, tallest ];
+						const own = Array.from( tr.querySelectorAll( 'input:not([type="hidden"]), textarea' ) ).filter( ( f ) => ! f.closest( '.perfqty-units, .perfqty-choice' ) );
+						const tallest = Math.max( ...own.map( ( f ) => f.getBoundingClientRect().height ) );
+						// The "Other units" table (F11) and the options table (F10) are blocks of their own, a row grows by them on purpose (#141).
+						const panels = Array.from( tr.querySelectorAll( '.perfqty-units, .perfqty-choice' ) ).reduce( ( sum, el ) => {
+							const box = el.getBoundingClientRect();
+							return box.height > 0 ? sum + box.height + parseFloat( getComputedStyle( el ).marginTop ) : sum;
+						}, 0 );
+						return [ tr.getBoundingClientRect().height - panels, tallest ];
 					} )
 				);
 				for ( const [ row, tallest ] of rows ) {
@@ -195,7 +201,8 @@ test.describe( 'The editor', () => {
 				}
 			}
 			const last = page.locator( '[data-perfqty-rows="lines"] tbody tr' ).last();
-			await expect( last.getByRole( 'combobox', { name: 'Search for a product' } ) ).toBeVisible();
+			// The line's own product search is the first; the sample's (F12, #155) comes after it.
+			await expect( last.getByRole( 'combobox', { name: 'Search for a product' } ).first() ).toBeVisible();
 			await expect( last ).toContainText( 'Search for a product' );
 		} );
 	}
