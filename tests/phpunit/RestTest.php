@@ -355,6 +355,81 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '1.15', (string) wp_json_encode( $form ) );
 	}
 
+	public function test_floor_samples() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$id    = $floor['calculator'];
+		$typed = array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => 'straight',
+		);
+
+		$data = $this->calculate( $id, $typed )->get_data();
+		$this->assertSame( array( 38, 2 ), wp_list_pluck( $data['rows'], 'quantity' ) );
+		$this->assertCount( 1, $data['samples'] );
+		$this->assertSame( 'Tile sample', $data['samples'][0]['label'] );
+		$this->assertSame( 1, $data['samples'][0]['line'] );
+		$this->assertFalse( $data['samples'][0]['selected'] );
+		$this->assertSame( 'ok', $data['samples'][0]['state'] );
+		$this->assertStringContainsString( '1.00', $data['samples'][0]['price_html'] );
+		$this->assertArrayNotHasKey( 'product_id', $data['samples'][0] );
+		$this->assertStringContainsString( '159.58', $data['total_html'] );
+		$this->assertSame( 0, $data['addable_samples'] );
+
+		$ticked = $this->calculate( $id, $typed, array( 'samples' => array( 1, 1 ) ) )->get_data();
+		$this->assertStringContainsString( '160.58', $ticked['total_html'] );
+		$this->assertSame( 1, $ticked['addable_samples'] );
+		$this->assertCount( 1, $ticked['samples'] );
+
+		$ignored = $this->calculate(
+			$id,
+			$typed,
+			array(
+				'samples'    => array( 99, 2 ),
+				'product_id' => $floor['products']['sale_brick'],
+				'quantity'   => 50,
+			)
+		)->get_data();
+		$this->assertSame( $data, $ignored );
+
+		$diagonal = $this->calculate( $id, array_merge( $typed, array( 'layout' => 'diagonal' ) ) )->get_data();
+		$this->assertSame( array( 1 ), wp_list_pluck( $diagonal['samples'], 'line' ) );
+		$straight_trim = $this->calculate( $id, $typed )->get_data();
+		$this->assertSame( array( 1 ), wp_list_pluck( $straight_trim['samples'], 'line' ) );
+
+		$too_many = $this->calculate( $id, $typed, array( 'samples' => range( 1, 21 ) ) );
+		$this->assertSame( 400, $too_many->get_status() );
+		$this->assertSame( 'perfqty_bad_input', $too_many->get_data()['code'] );
+	}
+
+	public function test_floor_samples_state() {
+		wp_set_current_user( 0 );
+		$floor  = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$typed  = array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => 'straight',
+		);
+		$sample = wc_get_product( $floor['products']['tile_sample'] );
+		$sample->set_manage_stock( false );
+		$sample->set_stock_status( 'outofstock' );
+		$sample->save();
+		$data = $this->calculate( $floor['calculator'], $typed )->get_data();
+		$this->assertSame( 'out_of_stock', $data['samples'][0]['state'] );
+		$this->assertSame( 'Out of stock', $data['samples'][0]['state_text'] );
+		$ticked = $this->calculate( $floor['calculator'], $typed, array( 'samples' => array( 1 ) ) )->get_data();
+		$this->assertSame( 0, $ticked['addable_samples'] );
+
+		wp_update_post(
+			array(
+				'ID'          => $floor['products']['tile_sample'],
+				'post_status' => 'trash',
+			)
+		);
+		$this->assertSame( array(), $this->calculate( $floor['calculator'], $typed )->get_data()['samples'] );
+	}
+
 	public function test_floor_budget() {
 		wp_set_current_user( 0 );
 		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();

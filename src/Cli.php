@@ -54,6 +54,9 @@ final class Cli {
 	 * <key=value>...
 	 * : A value for every input.
 	 *
+	 * [--samples=<lines>]
+	 * : Line numbers whose sample to print as a further row, such as 1,3.
+	 *
 	 * [--format=<format>]
 	 * : table or json. Default table.
 	 *
@@ -155,7 +158,8 @@ final class Cli {
 			);
 		}
 		$items = array();
-		foreach ( ( new ProductCheck() )->rows( $result['rows'] ) as $row ) {
+		$check = new ProductCheck();
+		foreach ( $check->rows( $result['rows'] ) as $row ) {
 			$items[] = array(
 				'line'     => $row['line'],
 				'label'    => $row['label'],
@@ -164,11 +168,38 @@ final class Cli {
 				'working'  => $row['working'],
 			);
 		}
+		foreach ( self::samples( $assoc, $definition, $result['rows'], $check ) as $sample ) {
+			$items[] = array(
+				'line'     => $sample['line'],
+				'label'    => $sample['label'],
+				'quantity' => 1,
+				'state'    => $sample['state'],
+				'working'  => __( 'A sample', 'performant-quantity-calculator-for-woocommerce' ),
+			);
+		}
 		return array(
 			'code'    => 0,
 			'items'   => $items,
 			'message' => array() === $items ? __( 'Nothing is needed for these measurements.', 'performant-quantity-calculator-for-woocommerce' ) : '',
 		);
+	}
+
+	/**
+	 * The samples named by --samples=<line>,… that their lines offer (F12). No orders are read.
+	 *
+	 * @param array<string, mixed>             $assoc      Named arguments.
+	 * @param array<string, mixed>             $definition The calculator's definition.
+	 * @param array<int, array<string, mixed>> $rows       Calculation's rows.
+	 * @param ProductCheck                     $check      The product check.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function samples( array $assoc, array $definition, array $rows, ProductCheck $check ): array {
+		$named = array_map( 'intval', array_filter( explode( ',', (string) ( $assoc['samples'] ?? '' ) ), 'ctype_digit' ) );
+		if ( array() === $named ) {
+			return array();
+		}
+		$entries = Samples::entries( $definition, $rows, array_slice( array_unique( $named ), 0, Samples::MAX_TICKED ), $check );
+		return array_values( array_filter( $entries, static fn( array $e ): bool => ! empty( $e['selected'] ) ) );
 	}
 
 	/**

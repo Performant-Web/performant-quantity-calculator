@@ -5,6 +5,7 @@
 .perfqty-control{display:flex;align-items:center;gap:.5em}
 .perfqty-control input,.perfqty-control select{flex:1;min-width:0;min-height:44px;padding:.5em;font:inherit;color:inherit;background:transparent;border:1px solid currentcolor;border-radius:3px}
 .perfqty-unit{white-space:nowrap}
+.perfqty-control .perfqty-unit-select{flex:0 0 auto;max-width:40%}
 .perfqty-help{opacity:.8}
 .perfqty-error{display:block;font-weight:bold}
 .perfqty-actions{grid-column:1/-1;margin-block:1em 0}
@@ -26,4 +27,25 @@
 .perfqty-results thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
 .perfqty-results tr{margin-block-end:1em;border-block-end:1px solid currentcolor}
 .perfqty-results td[data-label]::before{content:attr(data-label) " ";font-weight:bold}
+}
+
+/* Samples group under the table (F12). */
+.perfqty-samples {
+	margin: 1em 0;
+	padding: 0;
+	border: 0;
+}
+
+.perfqty-samples legend {
+	font-weight: 600;
+	padding: 0;
+}
+
+.perfqty-sample {
+	display: block;
+	margin: 0.25em 0;
+}
+
+.perfqty-sample .perfqty-state {
+	margin-left: 0.5em;
 }

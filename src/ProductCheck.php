@@ -88,11 +88,18 @@ final class ProductCheck {
 	/**
 	 * The list's total, shown the way the shop shows prices.
 	 *
-	 * @param array<int, array<string, mixed>> $rows Rows from rows().
+	 * @param array<int, array<string, mixed>> $rows    Rows from rows().
+	 * @param array<int, array<string, mixed>> $samples Ticked `ok` samples (Samples::addable()).
 	 */
-	public function total_html( array $rows ): string {
+	public function total_html( array $rows, array $samples = array() ): string {
 		$total    = 0.0;
 		$decimals = wc_get_price_decimals();
+		foreach ( $samples as $sample ) {
+			$product = $this->product( (int) $sample['product_id'] );
+			if ( $product ) {
+				$total += round( (float) wc_get_price_to_display( $product ), $decimals );
+			}
+		}
 		foreach ( $this->ok_rows( $rows ) as $row ) {
 			$product = $this->product( $this->line_products[ (int) $row['line'] ] ?? 0 );
 			if ( $product ) {
@@ -110,10 +117,16 @@ final class ProductCheck {
 	/**
 	 * The list's saving on sale items, empty when there is none (F9).
 	 *
-	 * @param array<int, array<string, mixed>> $rows Rows from rows().
+	 * @param array<int, array<string, mixed>> $rows    Rows from rows().
+	 * @param array<int, array<string, mixed>> $samples Ticked `ok` samples (Samples::addable()).
 	 */
-	public function saving_html( array $rows ): string {
+	public function saving_html( array $rows, array $samples = array() ): string {
 		$savings = array();
+		foreach ( $samples as $sample ) {
+			$product   = $this->product( (int) $sample['product_id'] );
+			$amounts   = $product ? Savings::row( $product, 1 ) : null;
+			$savings[] = $amounts['saving'] ?? 0.0;
+		}
 		foreach ( $this->ok_rows( $rows ) as $row ) {
 			$savings[] = $this->line_savings[ (int) $row['line'] ] ?? 0.0;
 		}
@@ -178,7 +191,7 @@ final class ProductCheck {
 	 * @param WC_Product|false $product  Product.
 	 * @param int              $quantity Quantity.
 	 */
-	private function state( $product, int $quantity ): string {
+	public function state( $product, int $quantity ): string {
 		if ( ! $product || $this->is_unavailable( $product ) ) {
 			return 'unavailable';
 		}
@@ -216,7 +229,7 @@ final class ProductCheck {
 	 * @param string           $state   State.
 	 * @param WC_Product|false $product Product.
 	 */
-	private function state_text( string $state, $product ): string {
+	public function state_text( string $state, $product ): string {
 		switch ( $state ) {
 			case 'unavailable':
 				return __( 'Not available online', 'performant-quantity-calculator-for-woocommerce' );

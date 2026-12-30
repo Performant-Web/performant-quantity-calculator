@@ -167,3 +167,36 @@ test.describe( 'Add to cart', () => {
 		} );
 	}
 } );
+
+test.describe( 'Samples on a page', () => {
+	test.beforeAll( () => wp( 'eval-file', fixture( 'seed-floor.php' ) ) );
+	test.afterAll( () => wp( 'eval-file', fixture( 'seed-floor.php' ) ) );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+		wp( 'eval', 'global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->prefix}woocommerce_sessions" ); delete_metadata( "user", 0, "_woocommerce_persistent_cart_1", "", true );' );
+	} );
+
+	test( 'ticking a sample adds it to the total and the button, and the cart holds all three', async ( { page, requestUtils } ) => {
+		const calculates: string[] = [];
+		page.on( 'request', ( r ) => r.method() === 'POST' && r.url().includes( '/calculate' ) && calculates.push( r.url() ) );
+		await page.goto( await pageLink( requestUtils, 'Floor estimate with calculator' ) );
+		await page.getByLabel( 'Length', { exact: true } ).fill( '10.5' );
+		await page.getByLabel( 'Width', { exact: true } ).fill( '13.12336' );
+		await page.getByLabel( 'Layout' ).selectOption( 'straight' );
+		const sample = page.getByRole( 'group', { name: 'Samples' } ).getByLabel( /Add a sample of Tile sample/ );
+		await expect( sample ).not.toBeChecked();
+		await expect( page.locator( '.perfqty-samples' ) ).toContainText( '$1.00' );
+		await expect( page.locator( '.perfqty-total' ) ).toContainText( 'Estimated total: $159.58' );
+		calculates.length = 0;
+		await sample.check();
+		await expect( page.locator( '.perfqty-total' ) ).toContainText( '$160.58' );
+		expect( calculates ).toHaveLength( 1 );
+		await page.getByRole( 'button', { name: 'Add 3 items to cart' } ).click();
+		await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+		await expect( page.locator( '.perfqty-added' ) ).toContainText( '38 × Tile' );
+		await expect( page.locator( '.perfqty-added' ) ).toContainText( '2 × Adhesive' );
+		await expect( page.locator( '.perfqty-added' ) ).toContainText( '1 × Tile sample' );
+	} );
+} );
+

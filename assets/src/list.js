@@ -88,12 +88,57 @@ function perfqtyTable( rows, labels ) {
 	return table;
 }
 
+// The line numbers of the ticked samples in a drawn list (F12).
 // eslint-disable-next-line no-unused-vars -- used by the script it is built into.
-function drawList( region, answer, labels ) {
+function perfqtyTicked( region ) {
+	return Array.from(
+		region.querySelectorAll( 'input[data-perfqty-sample]:checked' )
+	).map( ( box ) => Number( box.dataset.perfqtySample ) );
+}
+
+// Under the table, one check box per sample; a sample that is not ok is disabled with its state text beside it (F12).
+function perfqtySamples( samples, labels, onTick ) {
+	const group = perfqtyEl( 'fieldset', '', 'perfqty-samples' );
+	group.appendChild( perfqtyEl( 'legend', labels.samples ) );
+	samples.forEach( ( sample ) => {
+		const ok = sample.state === 'ok';
+		const label = perfqtyEl( 'label', '', 'perfqty-sample' );
+		const box = document.createElement( 'input' );
+		box.type = 'checkbox';
+		box.dataset.perfqtySample = String( sample.line );
+		box.checked = ok && !! sample.selected;
+		box.disabled = ! ok;
+		box.addEventListener( 'change', onTick );
+		label.appendChild( box );
+		label.appendChild(
+			document.createTextNode(
+				' ' + labels.addSample.replace( '%s', sample.label ) + ' '
+			)
+		);
+		if ( ok ) {
+			label.appendChild( perfqtyEl( 'span' ) ).innerHTML =
+				sample.price_html || '';
+		} else {
+			label.appendChild(
+				perfqtyEl( 'span', sample.state_text, 'perfqty-state' )
+			);
+		}
+		group.appendChild( label );
+	} );
+	return group;
+}
+
+// eslint-disable-next-line no-unused-vars -- used by the script it is built into.
+function drawList( region, answer, labels, onTick ) {
 	region.textContent = '';
 	const rows = Array.isArray( answer.rows ) ? answer.rows : [];
 	if ( rows.length ) {
 		region.appendChild( perfqtyTable( rows, labels ) );
+		if ( Array.isArray( answer.samples ) && answer.samples.length ) {
+			region.appendChild(
+				perfqtySamples( answer.samples, labels, onTick )
+			);
+		}
 		const total = perfqtyEl( 'p', '', 'perfqty-total' );
 		total.appendChild( document.createTextNode( labels.estimated + ' ' ) );
 		total.appendChild( perfqtyEl( 'span' ) ).innerHTML =

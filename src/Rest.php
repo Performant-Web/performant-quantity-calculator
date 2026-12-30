@@ -78,7 +78,6 @@ final class Rest {
 	public static function preview( WP_REST_Request $request ) {
 		$body       = (array) $request->get_json_params();
 		$raw        = $body['definition'] ?? null;
-		$typed      = $body['inputs'] ?? array();
 		$id         = (int) ( $body['calculator'] ?? 0 );
 		$definition = is_array( $raw ) ? Definition::check( $raw ) : array( 'ok' => false );
 		if ( empty( $definition['ok'] ) || ! isset( $definition['definition'] ) ) {
@@ -91,8 +90,7 @@ final class Rest {
 		}
 		$definition = $definition['definition'];
 
-		$units  = $body['units'] ?? array();
-		$parsed = Inputs::parse( $definition['inputs'], is_array( $typed ) ? $typed : array(), is_array( $units ) ? $units : array() );
+		$parsed = RestRequest::parse( $definition['inputs'], $body );
 		if ( empty( $parsed['ok'] ) || ! isset( $parsed['values'] ) ) {
 			return self::error(
 				'perfqty_bad_input',
@@ -120,7 +118,8 @@ final class Rest {
 		if ( function_exists( 'WC' ) && null === WC()->cart && function_exists( 'wc_load_cart' ) ) {
 			wc_load_cart();
 		}
-		return self::answer( $result['rows'], Definition::version( $definition['inputs'] ), self::note( $definition, $id ) );
+		$ticked = RestRequest::samples( $body );
+		return self::answer( $result['rows'], Definition::version( $definition['inputs'] ), self::note( $definition, $id ), $definition, $ticked ?? array() );
 	}
 
 	/**
@@ -137,7 +136,7 @@ final class Rest {
 		if ( self::has_session() ) {
 			self::load_cart();
 		}
-		return self::answer( $run['rows'], $run['version'], self::note( $run['definition'], $run['id'] ) );
+		return self::answer( $run['rows'], $run['version'], self::note( $run['definition'], $run['id'] ), $run['definition'], $run['ticked'] );
 	}
 
 	/**
@@ -152,18 +151,19 @@ final class Rest {
 			return $run;
 		}
 		self::load_cart();
-		$check = new ProductCheck();
-		$rows  = $check->rows( $run['rows'] );
-		if ( 0 === $check->addable( $rows ) ) {
+		$check   = new ProductCheck();
+		$rows    = $check->rows( $run['rows'] );
+		$samples = array_filter( Samples::entries( $run['definition'], $run['rows'], $run['ticked'], $check ), static fn( array $e ): bool => ! empty( $e['selected'] ) );
+		if ( 0 === $check->addable( $rows ) && array() === Samples::addable( $samples ) ) {
 			return self::error( 'perfqty_nothing_to_add', __( 'None of these items can be added to the cart.', 'performant-quantity-calculator-for-woocommerce' ), 409 );
 		}
-		$result = ( new CartAdder( $check ) )->add( $run['rows'], $rows );
+		$result = ( new CartAdder( $check ) )->add( $run['rows'], $rows, array_values( $samples ) );
 		if ( $result['added'] ) {
 			/**
 			 * Fires after at least one row of a list was added to the cart.
 			 *
 			 * @param int                                                   $calculator_id Calculator id.
-			 * @param array<int, array{label: string, quantity: int}>       $added         What was added.
+			 * @param array<int, array<string, mixed>>                   $added         What was added.
 			 * @param array<string, float>                                  $inputs        The parsed values.
 			 */
 			do_action( 'perfqty_added_to_cart', $run['id'], $result['added'], $run['values'] );
@@ -178,7 +178,7 @@ final class Rest {
 	 * F4 steps 0 to 4, shared by POST /calculate and POST /cart so they refuse alike.
 	 *
 	 * @param WP_REST_Request $request The request.
-	 * @return array{id: int, definition: array<string, mixed>, version: string, values: array<string, float>, rows: array<int, array<string, mixed>>}|WP_Error
+	 * @return array{id: int, definition: array<string, mixed>, version: string, values: array<string, float>, rows: array<int, array<string, mixed>>, ticked: int[]}|WP_Error
 	 */
 	private static function run( WP_REST_Request $request ) {
 		if ( strlen( (string) $request->get_body() ) > 4096 ) {
@@ -198,12 +198,14 @@ final class Rest {
 				'perfqty_changed',
 				__( 'This calculator has changed. Reload the page.', 'performant-quantity-calculator-for-woocommerce' ),
 				409,
-				array( 'form' => self::form( $definition, $version ) )
+				array( 'form' => RestRequest::form( $definition, $version ) )
 			);
 		}
-		$typed  = $body['inputs'] ?? array();
-		$units  = $body['units'] ?? array();
-		$parsed = Inputs::parse( (array) $definition['inputs'], is_array( $typed ) ? $typed : array(), is_array( $units ) ? $units : array() );
+		$ticked = RestRequest::samples( $body );
+		if ( null === $ticked ) {
+			return self::error( 'perfqty_bad_input', __( 'Check the values you entered.', 'performant-quantity-calculator-for-woocommerce' ), 400 );
+		}
+		$parsed = RestRequest::parse( (array) $definition['inputs'], $body );
 		if ( empty( $parsed['ok'] ) || ! isset( $parsed['values'] ) ) {
 			return self::error(
 				'perfqty_bad_input',
@@ -225,6 +227,7 @@ final class Rest {
 			'version'    => $version,
 			'values'     => $parsed['values'],
 			'rows'       => $result['rows'],
+			'ticked'     => $ticked,
 		);
 	}
 
@@ -270,57 +273,29 @@ final class Rest {
 	}
 
 	/**
-	 * The current form, for a page that is out of date (F4 step 2).
-	 *
-	 * @param array<string, mixed> $definition A stored definition.
-	 * @param string               $version    Its form version.
-	 * @return array<string, mixed>
-	 */
-	private static function form( array $definition, string $version ): array {
-		$fields = array();
-		foreach ( (array) $definition['inputs'] as $input ) {
-			$field         = array_intersect_key( (array) $input, array_flip( array( 'key', 'label', 'unit', 'help', 'default', 'min', 'max', 'whole' ) ) );
-			$field['type'] = (string) ( $input['type'] ?? 'number' );
-			if ( 'choice' === $field['type'] ) {
-				// Keys and labels only: the values stay on the server (F10).
-				$field['options'] = array_map(
-					static fn( $o ): array => array(
-						'key'   => $o['key'],
-						'label' => $o['label'],
-					),
-					(array) $input['options']
-				);
-			}
-			if ( ! empty( $input['units'] ) ) {
-				// Names in order, never the factors (F11).
-				$field['units'] = array_map( static fn( $u ): string => (string) $u['unit'], (array) $input['units'] );
-			}
-			$fields[] = $field;
-		}
-		return array(
-			'version' => $version,
-			'inputs'  => $fields,
-		);
-	}
-
-	/**
 	 * F4's 200 answer for a successful calculation.
 	 *
-	 * @param array<int, array<string, mixed>> $calc_rows Calculation's rows.
-	 * @param string                           $version   Form version.
-	 * @param string                           $note      The note.
+	 * @param array<int, array<string, mixed>> $calc_rows  Calculation's rows.
+	 * @param string                           $version    Form version.
+	 * @param string                           $note       The note.
+	 * @param array<string, mixed>             $definition A normalised definition.
+	 * @param int[]                            $ticked     The ticked sample lines.
 	 */
-	private static function answer( array $calc_rows, string $version, string $note ): WP_REST_Response {
+	private static function answer( array $calc_rows, string $version, string $note, array $definition, array $ticked ): WP_REST_Response {
 		$check    = new ProductCheck();
 		$rows     = $check->rows( $calc_rows );
+		$entries  = Samples::entries( $definition, $calc_rows, $ticked, $check );
+		$addable  = Samples::addable( $entries );
 		$response = new WP_REST_Response(
 			array(
-				'version'     => $version,
-				'rows'        => $rows,
-				'addable'     => $check->addable( $rows ),
-				'total_html'  => $check->total_html( $rows ),
-				'saving_html' => $check->saving_html( $rows ),
-				'note'        => $note,
+				'version'         => $version,
+				'rows'            => $rows,
+				'addable'         => $check->addable( $rows ),
+				'samples'         => Samples::answer( $entries ),
+				'addable_samples' => count( $addable ),
+				'total_html'      => $check->total_html( $rows, $addable ),
+				'saving_html'     => $check->saving_html( $rows, $addable ),
+				'note'            => $note,
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );

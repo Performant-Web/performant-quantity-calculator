@@ -143,7 +143,7 @@ final class Diagnostics {
 	 * @return string[]
 	 */
 	private static function calculators( ?array $known = null ): array {
-		$posts  = null !== $known ? $known : get_posts(
+		$posts   = null !== $known ? $known : get_posts(
 			array(
 				'post_type'              => CalculatorType::POST_TYPE,
 				'post_status'            => array( 'publish', 'draft', 'pending', 'private', 'future' ),
@@ -156,22 +156,35 @@ final class Diagnostics {
 				'update_post_term_cache' => false,
 			)
 		);
-		$count  = array(
+		$count   = array(
 			'live'    => 0,
 			'changes' => 0,
 			'draft'   => 0,
 		);
-		$detail = array();
-		$posts  = array_map( 'intval', $posts );
+		$detail  = array();
+		$posts   = array_map( 'intval', $posts );
+		$samples = 0;
 		sort( $posts );
 		foreach ( $posts as $id ) {
 			$state = CalculatorType::state( $id );
 			++$count[ $state ];
 			$detail[] = self::calculator_line( $id, $state );
+			$samples += self::sample_lines( $id );
 		}
-		$trash = (int) ( (array) wp_count_posts( CalculatorType::POST_TYPE ) )['trash'];
-		$lines = array( self::line( __( 'Calculators', 'performant-quantity-calculator-for-woocommerce' ), sprintf( 'live: %d, changes: %d, draft: %d, trash: %d', $count['live'], $count['changes'], $count['draft'], $trash ) ) );
+		$trash   = (int) ( (array) wp_count_posts( CalculatorType::POST_TYPE ) )['trash'];
+		$lines   = array( self::line( __( 'Calculators', 'performant-quantity-calculator-for-woocommerce' ), sprintf( 'live: %d, changes: %d, draft: %d, trash: %d', $count['live'], $count['changes'], $count['draft'], $trash ) ) );
+		$lines[] = self::line( __( 'Lines offering a sample', 'performant-quantity-calculator-for-woocommerce' ), (string) $samples );
 		return array_merge( $lines, $detail );
+	}
+
+	/**
+	 * How many lines of a calculator offer a sample (F12).
+	 *
+	 * @param int $id Calculator id.
+	 */
+	private static function sample_lines( int $id ): int {
+		$definition = Definition::load( $id ) ?? array();
+		return count( array_filter( (array) ( $definition['lines'] ?? array() ), static fn( $l ): bool => is_array( $l ) && ! empty( $l['sample'] ) ) );
 	}
 
 	/**
