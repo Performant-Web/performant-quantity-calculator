@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect, type Page } from '@wordpress/e2e-test-utils-playwright';
-import { pageCache } from './utils/debug-log';
+import { outboundLogger, outboundRequests, pageCache } from './utils/debug-log';
 
 const wp = ( ...args: string[] ) => execFileSync( 'wp', args, { stdio: 'inherit' } );
 const seed = () => wp( 'eval-file', path.join( __dirname, 'fixtures/seed-calculators.php' ) );
@@ -227,5 +227,89 @@ test.describe( 'Units and feet and inches on a page', () => {
 		await expect( page.locator( '.perfqty-list' ) ).toContainText( '10 ft 6 in = 10.5 ft; 4 m = 13.1234 ft;' );
 		const boxes = await page.locator( '.perfqty-field' ).evaluateAll( ( els ) => els.map( ( e ) => Math.round( e.getBoundingClientRect().left ) ) );
 		expect( new Set( boxes ).size ).toBe( 1 );
+	} );
+} );
+
+// SPEC §12 Must never 7 and 8 with v0.2 fields: after units, choices and samples, and two guest carts with a sample,
+// the only new rows of ours are at most one _perfqty_failure (the v0.1 exception), and nothing goes off the site.
+const OURS = 'plugins/performant-quantity-calculator-for-woocommerce/';
+type Snapshot = { options: string[]; postmeta: Record<string, number>; usermeta: number; orders: number; order_meta: number; sessions_hold_ours: boolean };
+const snapshot = (): Snapshot => JSON.parse( execFileSync( 'wp', [ 'eval-file', path.join( __dirname, 'fixtures/rows-of-ours.php' ) ], { encoding: 'utf8' } ) );
+
+async function shop( page: Page, link: string ) {
+	await page.goto( link );
+	await page.getByLabel( 'Length', { exact: true } ).fill( '10 ft 6 in' );
+	await page.getByLabel( 'Width', { exact: true } ).fill( '12' );
+	await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 2 );
+	await page.getByLabel( 'Unit for Width' ).selectOption( { label: 'm' } );
+	await page.getByLabel( 'Width', { exact: true } ).fill( '4' );
+	await expect( page.locator( '.perfqty-list' ) ).toContainText( '4 m = 13.1234 ft;' );
+	await page.getByLabel( 'Layout' ).selectOption( 'diagonal' );
+	await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 3 );
+	await page.getByLabel( 'Layout' ).selectOption( 'straight' );
+	await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 2 );
+	const answered = page.waitForResponse( ( r ) => r.url().includes( '/calculate' ) );
+	await page.getByLabel( 'Length', { exact: true } ).fill( '500' );
+	await answered;
+	await page.getByLabel( 'Length', { exact: true } ).fill( '10 ft 6 in' );
+	await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 2 );
+	await page.getByRole( 'group', { name: 'Samples' } ).getByLabel( /Add a sample of Tile sample/ ).check();
+	await page.getByRole( 'button', { name: /to cart/ } ).click();
+	await expect( page.getByText( 'Added to your cart:' ) ).toBeVisible();
+}
+
+test.describe( 'Must never 7, 8 with v0.2 fields', () => {
+	test.use( { storageState: { cookies: [], origins: [] } } );
+	test.beforeAll( () => {
+		seedFloor();
+		outboundLogger( 'on' );
+	} );
+	test.afterAll( () => {
+		outboundLogger( 'off' );
+		seedFloor();
+	} );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'two guest carts with units, choices and samples add no row of ours and ask no other host', async ( { browser, page, requestUtils, baseURL } ) => {
+		const site = new URL( baseURL ?? 'http://localhost' ).host;
+		const elsewhere: string[] = [];
+		const watch = ( p: Page ) =>
+			p.on( 'request', ( r ) => {
+				const url = new URL( r.url() );
+				if ( /^https?:$/.test( url.protocol ) && url.host !== site ) elsewhere.push( r.url() );
+			} );
+		const link = await pageLink( requestUtils, 'Floor estimate with calculator' );
+		const before = snapshot();
+
+		watch( page );
+		await shop( page, link );
+		const second = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		const other = await second.newPage();
+		watch( other );
+		await shop( other, link );
+		await second.close();
+
+		const after = snapshot();
+		expect( after.options.filter( ( name ) => ! before.options.includes( name ) ), 'new options of ours' ).toEqual( [] );
+		expect( after.usermeta, 'user meta rows' ).toBe( before.usermeta );
+		expect( after.orders, 'orders' ).toBe( before.orders );
+		expect( after.order_meta, 'order meta rows' ).toBe( before.order_meta );
+		expect( after.sessions_hold_ours, 'a session holds our prefix' ).toBe( false );
+		for ( const key of new Set( [ ...Object.keys( before.postmeta ), ...Object.keys( after.postmeta ) ] ) ) {
+			const added = ( after.postmeta[ key ] ?? 0 ) - ( before.postmeta[ key ] ?? 0 );
+			if ( key === '_perfqty_failure' ) {
+				expect( added, key ).toBeGreaterThanOrEqual( 0 );
+				expect( added, key ).toBeLessThanOrEqual( 1 );
+			} else {
+				expect( added, key ).toBe( 0 );
+			}
+		}
+
+		expect( elsewhere, 'front-end requests to another host' ).toEqual( [] );
+		const ours = outboundRequests().filter( ( r ) => ! r.loopback && r.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		expect( ours, 'outbound requests from our files (SPEC §13)' ).toEqual( [] );
 	} );
 } );
