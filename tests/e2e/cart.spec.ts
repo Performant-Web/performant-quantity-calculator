@@ -12,6 +12,14 @@ async function pageLink( requestUtils: any, title: string ): Promise<string> {
 	return pages.find( ( p ) => p.title.rendered === title )!.link;
 }
 
+// The shopper's cart is their WooCommerce session row, keyed by the customer id in the session cookie.
+async function sessionCart( page: Page ): Promise<any[]> {
+	const cookie = ( await page.context().cookies() ).find( ( c ) => c.name.startsWith( 'wp_woocommerce_session_' ) )!;
+	const customer = decodeURIComponent( cookie.value ).split( '|' )[ 0 ];
+	const code = `global $wpdb; $row = $wpdb->get_var( $wpdb->prepare( "SELECT session_value FROM {$wpdb->prefix}woocommerce_sessions WHERE session_key = %s", ${ JSON.stringify( customer ) } ) ); $cart = maybe_unserialize( maybe_unserialize( $row )['cart'] ); $out = array(); foreach ( $cart as $item ) { $product = wc_get_product( $item['product_id'] ); $out[] = array( 'name' => $product->get_name(), 'quantity' => $item['quantity'], 'line_subtotal' => $item['line_subtotal'], 'shipping_class' => $product->get_shipping_class(), 'keys' => array_keys( $item ) ); } echo wp_json_encode( $out );`;
+	return JSON.parse( execFileSync( 'wp', [ 'eval', code ], { encoding: 'utf8' } ) );
+}
+
 async function fillWall( page: Page, values: Record<string, string> ) {
 	for ( const [ label, value ] of Object.entries( values ) ) {
 		await page.getByLabel( label ).fill( value );
@@ -197,6 +205,16 @@ test.describe( 'Samples on a page', () => {
 		await expect( page.locator( '.perfqty-added' ) ).toContainText( '38 × Tile' );
 		await expect( page.locator( '.perfqty-added' ) ).toContainText( '2 × Adhesive' );
 		await expect( page.locator( '.perfqty-added' ) ).toContainText( '1 × Tile sample' );
+		const lines = await sessionCart( page );
+		const byName = Object.fromEntries( lines.map( ( l ) => [ l.name, l ] ) );
+		expect( Object.keys( byName ).sort() ).toEqual( [ 'Adhesive', 'Tile', 'Tile sample' ] );
+		const own: Record<string, [ number, number ]> = { Tile: [ 38, 3.2 ], Adhesive: [ 2, 18.99 ], 'Tile sample': [ 1, 1.0 ] };
+		for ( const [ name, [ quantity, price ] ] of Object.entries( own ) ) {
+			expect( byName[ name ].quantity ).toBe( quantity );
+			expect( Number( byName[ name ].line_subtotal ) ).toBeCloseTo( quantity * price, 2 );
+			expect( byName[ name ].keys.filter( ( k: string ) => k.startsWith( 'perfqty' ) ) ).toEqual( [] );
+		}
+		expect( byName[ 'Tile sample' ].shipping_class ).toBe( 'small-parcel' );
 	} );
 } );
 
