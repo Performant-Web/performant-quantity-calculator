@@ -10,6 +10,7 @@ namespace Performant\QuantityCalculator\Tests;
 use Performant\QuantityCalculator\CalculatorType;
 use Performant\QuantityCalculator\Definition;
 use Performant\QuantityCalculator\ProductCheck;
+use Performant\QuantityCalculator\Samples;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -223,5 +224,20 @@ class SavingsTest extends WP_UnitTestCase {
 		$this->assertSame( '', $data['rows'][1]['saving_html'] );
 		$this->assertSame( wc_price( 120 + 51.2 ), $data['total_html'] );
 		$this->assertSame( 2, $data['addable'] );
+	}
+
+	public function test_a_ticked_sample_on_sale_adds_its_saving() {
+		$sample = wc_get_product( $this->ids['tile_sample'] );
+		$sample->set_regular_price( '1.00' );
+		$sample->set_sale_price( '0.50' );
+		$sample->save();
+		$check   = new ProductCheck();
+		$rows    = $this->rows( $check, array( 'sale_brick' => 16 ) );
+		$entries = function ( array $ticked ) use ( $check ) {
+			$definition = array( 'lines' => array( array( 'sample' => array( 'product_id' => $this->ids['tile_sample'] ) ) ) );
+			return Samples::addable( Samples::entries( $definition, array( array( 'line' => 1 ) ), $ticked, $check ) );
+		};
+		$this->assertSame( wc_price( 40 ), $check->saving_html( $rows, $entries( array() ) ), 'Unticked: the rows only.' );
+		$this->assertSame( wc_price( 40.5 ), $check->saving_html( $rows, $entries( array( 1 ) ) ), 'Ticked: the rows and the sample.' );
 	}
 }

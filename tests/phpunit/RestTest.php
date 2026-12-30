@@ -451,6 +451,46 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 3, $mine );
 	}
 
+	public function test_floor_samples_budget() {
+		wp_set_current_user( 0 );
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$typed = array(
+			'length' => '10.5',
+			'width'  => '13.12336',
+			'layout' => 'straight',
+		);
+		$extra = array( 'samples' => array( 1 ) );
+		$this->calculate( $floor['calculator'], $typed, $extra ); // Warm the caches a front-end request would have.
+		$loads  = 0;
+		$orders = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $name ) use ( &$loads ) {
+				++$loads;
+				return $name;
+			}
+		);
+		$count = static function ( $value ) use ( &$orders ) {
+			++$orders;
+			return $value;
+		};
+		add_filter( 'woocommerce_order_query_args', $count );
+		add_filter( 'woocommerce_order_data_store_cpt_get_orders_query', $count );
+		global $wpdb;
+		$wpdb->queries = array();
+		$data          = $this->calculate( $floor['calculator'], $typed, $extra )->get_data();
+		$this->assertSame( 1, $data['addable_samples'] );
+		$this->assertSame( 3, $loads, 'One load for each of Tile, Adhesive and the Tile sample.' );
+		$this->assertSame( 0, $orders, 'No order query.' );
+		$mine = 0;
+		foreach ( (array) $wpdb->queries as $q ) {
+			if ( str_contains( $q[2], 'Performant\\QuantityCalculator\\' ) && ! preg_match( '/wc_get_product|WC_|wc_price|wc_get_price/', $q[2] ) ) {
+				++$mine;
+			}
+		}
+		$this->assertLessThanOrEqual( 3, $mine );
+	}
+
 	public function test_units_in_a_request_and_in_the_form() {
 		wp_set_current_user( 0 );
 		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();

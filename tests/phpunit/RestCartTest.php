@@ -288,6 +288,27 @@ class RestCartTest extends WP_UnitTestCase {
 		$this->assertEquals( 0, WC()->cart->get_cart_contents()[ array_key_last( WC()->cart->get_cart_contents() ) ]['data']->get_price() );
 	}
 
+	public function test_one_cart_load_and_one_add_per_row_and_ticked_sample() {
+		$floor     = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		WC()->cart = null;
+		$loads     = 0;
+		add_filter(
+			'woocommerce_session_handler',
+			static function ( $handler ) use ( &$loads ) {
+				++$loads;
+				return $handler;
+			}
+		);
+		$this->cart( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) );
+		$this->assertSame( 1, $loads );
+		WC()->cart->empty_cart();
+
+		$cart      = new CountingCart();
+		WC()->cart = $cart;
+		$this->cart( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) );
+		$this->assertSame( 3, $cart->calls, 'Tile, Adhesive and the Tile sample.' );
+	}
+
 	/**
 	 * Create an order from the cart with HPOS on or off, and read it back.
 	 *
@@ -300,15 +321,25 @@ class RestCartTest extends WP_UnitTestCase {
 			wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
 		}
 		global $wpdb;
-		$wpdb->queries = array();
-		$this->cart( $this->ids['calculators']['wall'], $this->values() );
-		$ours = 0;
-		foreach ( (array) $wpdb->queries as $q ) {
-			if ( str_contains( $q[2], 'Performant\\QuantityCalculator\\' ) && preg_match( '/wc_orders|shop_order|woocommerce_order_items/', $q[0] ) ) {
-				++$ours;
+		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
+		$lists = array(
+			array( $floor['calculator'], $this->floor_values(), array( 'samples' => array( 1 ) ) ),
+			array( $this->ids['calculators']['wall'], $this->values(), array() ),
+		);
+		foreach ( $lists as $i => $list ) {
+			$wpdb->queries = array();
+			$this->cart( ...$list );
+			$ours = 0;
+			foreach ( (array) $wpdb->queries as $q ) {
+				if ( str_contains( $q[2], 'Performant\\QuantityCalculator\\' ) && preg_match( '/wc_orders|shop_order|woocommerce_order_items/', $q[0] ) ) {
+					++$ours;
+				}
+			}
+			$this->assertSame( 0, $ours );
+			if ( 0 === $i ) {
+				WC()->cart->empty_cart(); // The order below is made from the wall list alone.
 			}
 		}
-		$this->assertSame( 0, $ours );
 
 		WC()->cart->calculate_totals();
 		$order = wc_get_order( WC()->checkout()->create_order( array( 'payment_method' => 'cod' ) ) );
