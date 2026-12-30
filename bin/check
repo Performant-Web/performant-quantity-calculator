@@ -10,9 +10,11 @@
 #                        first release (factory DECISIONS row 111): everything
 #                        in --full, but only the Playwright specs changed
 #                        against the base; the whole suite runs nightly
-#   bin/check --full     everything: ESLint on assets/js/, PHPUnit single site
-#                        and multisite, the query budget (wp profile), Plugin
-#                        Check on the distributable, every Playwright spec
+#   bin/check --full     everything: ESLint on assets/js/, PHPUnit single site,
+#                        multisite, and the `large` group (LargeTest, excluded
+#                        from the default runs by phpunit.xml.dist), the query
+#                        budget (wp profile), Plugin Check on the distributable,
+#                        every Playwright spec
 #   bin/check --baselines
 #                        writes the screenshot baselines that no longer match, or
 #                        are missing, then runs those specs again to prove them
@@ -216,6 +218,12 @@ check_phpunit() {
 	# The WordPress test suite says so when WP_MULTISITE took.
 	if [[ "$env" == *WP_MULTISITE=1* ]] && ! grep -q 'Running as multisite' "$LOGS/$log"; then
 		report FAIL "$name" "didn't run as multisite" "$SECS"
+		return 0
+	fi
+	# A run that executed nothing is not a pass: a group excluded by the
+	# config would otherwise stay green while testing nothing.
+	if grep -q '^No tests executed' "$LOGS/$log"; then
+		report FAIL "$name" "no tests executed (is the group excluded?)" "$SECS"
 		return 0
 	fi
 	if [ "$STATUS" = 0 ]; then
@@ -499,6 +507,11 @@ main() {
 		check_eslint assets/src/ $(ls assets/block.js 2>/dev/null)
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
+		# phpunit.xml.dist excludes the large group; the command line's
+		# --exclude-group overrides that exclusion for this run only.
+		if [ "$MODE" = full ]; then
+			check_phpunit "PHPUnit large" phpunit-large.log "" "" "--group large --exclude-group none"
+		fi
 		check_budget
 		check_plugin_check
 		if [ "$MODE" = gate ]; then check_e2e_changed; else check_e2e; fi
