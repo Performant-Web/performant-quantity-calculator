@@ -186,6 +186,16 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'style=', $html );
 	}
 
+	public function test_each_product_picker_has_a_label_naming_its_row() {
+		$html = $this->box( (int) CalculatorsV02Fixture::floor()['calculator'] );
+		preg_match_all( '/<select class="wc-product-search" id="([^"]+)"/', $html, $pickers );
+		$this->assertNotEmpty( $pickers[1] );
+		foreach ( $pickers[1] as $id ) {
+			$this->assertMatchesRegularExpression( '/<label for="' . preg_quote( $id, '/' ) . '" class="screen-reader-text">[^<]* for item \d+<\/label>/', $html );
+		}
+		$this->assertStringContainsString( 'Sample product for item 1', $html );
+	}
+
 	public function test_discard_with_a_valid_nonce() {
 		$id = $this->ids['calculators']['wall'];
 		Definition::store_draft( $id, array( 'waste' => '1' ) );
