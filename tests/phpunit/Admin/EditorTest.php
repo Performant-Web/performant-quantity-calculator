@@ -528,6 +528,7 @@ class EditorTest extends WP_UnitTestCase {
 		$stored = (array) Definition::load( $id );
 		$this->assertSame( 'choice', $stored['inputs'][2]['type'] );
 		$this->assertNotEmpty( $stored['lines'][2]['show_if'] );
+		// Self-check: upper-casing every option label in EditorChoice::posted_options() makes this assertion fail.
 		$this->assertSame( $floor['inputs'], $stored['inputs'] );
 		$this->assertSame( $floor['lines'], $stored['lines'] );
 	}
