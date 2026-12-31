@@ -476,7 +476,13 @@ class RestTest extends WP_UnitTestCase {
 		};
 		add_filter( 'woocommerce_order_query_args', $count );
 		add_filter( 'woocommerce_order_data_store_cpt_get_orders_query', $count );
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
 		global $wpdb;
+		$wpdb->queries = array();
+		$wpdb->get_var( 'SELECT 1' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Warm caches may mean the request makes no query, so prove recording is on first.
+		$this->assertNotEmpty( $wpdb->queries, 'SAVEQUERIES is on, so the count below means something.' );
 		$wpdb->queries = array();
 		$data          = $this->calculate( $floor['calculator'], $typed, $extra )->get_data();
 		$this->assertSame( 1, $data['addable_samples'] );
