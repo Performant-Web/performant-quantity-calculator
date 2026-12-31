@@ -438,6 +438,7 @@ function perfqtySetup( root ) {
 			form.insertBefore( field, actions );
 		} );
 		state.version = data.form.version;
+		save();
 	};
 	const show = ( answer ) => {
 		region.removeAttribute( 'aria-busy' );
@@ -646,9 +647,68 @@ function perfqtySetup( root ) {
 		state.timer = setTimeout( () => send( request() ), PERFQTY_DELAY );
 	};
 
+	// F13: the typed text stays in this tab's sessionStorage and nowhere else. Any failure is ignored.
+	const storeKey = 'perfqty-' + root.dataset.perfqtyCalculator;
+	const save = () => {
+		const typed = {};
+		inputs().forEach( ( i ) => ( typed[ i.name ] = i.value ) );
+		const units = {};
+		unitSelects().forEach( ( u ) => {
+			units[ u.dataset.perfqtyUnit ] = u.selectedOptions[ 0 ].textContent;
+		} );
+		try {
+			window.sessionStorage.setItem(
+				storeKey,
+				JSON.stringify( { inputs: typed, units } )
+			);
+		} catch {
+			// Blocked, private mode or full: the calculator works as without it.
+		}
+	};
+	// Fills the fields from the stored entry; true when there was one to use.
+	const restore = () => {
+		let kept;
+		try {
+			kept = JSON.parse( window.sessionStorage.getItem( storeKey ) );
+		} catch {
+			return false;
+		}
+		if ( ! kept || typeof kept !== 'object' || Array.isArray( kept ) ) {
+			return false;
+		}
+		const typed =
+			kept.inputs && typeof kept.inputs === 'object' ? kept.inputs : {};
+		const units =
+			kept.units && typeof kept.units === 'object' ? kept.units : {};
+		unitSelects().forEach( ( u ) => {
+			Array.from( u.options ).forEach( ( o ) => {
+				if ( o.textContent === units[ u.dataset.perfqtyUnit ] ) {
+					u.value = o.value;
+				}
+			} );
+		} );
+		inputs().forEach( ( i ) => {
+			const text = typed[ i.name ];
+			if ( typeof text !== 'string' ) {
+				return;
+			}
+			// A chosen option stays chosen only while its key still exists.
+			if (
+				i.tagName === 'SELECT' &&
+				! Array.from( i.options ).some( ( o ) => o.value === text )
+			) {
+				return;
+			}
+			i.value = text;
+		} );
+		return true;
+	};
+
+	const restored = restore();
 	inputs().forEach( perfqtyPrepareField );
 	add.addEventListener( 'click', addToCart );
 	form.addEventListener( 'input', ( event ) => {
+		save();
 		if ( event.target.dataset.perfqtyUnit ) {
 			const box = form.elements[ event.target.dataset.perfqtyUnit ];
 			perfqtyPrepareField( box );
@@ -672,6 +732,10 @@ function perfqtySetup( root ) {
 			send( request() );
 		}
 	} );
+	// One request, with no delay, as if the values had just been typed.
+	if ( restored && complete() ) {
+		send( request() );
+	}
 }
 
 document.querySelectorAll( '.perfqty' ).forEach( perfqtySetup );

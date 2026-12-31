@@ -313,3 +313,91 @@ test.describe( 'Must never 7, 8 with v0.2 fields', () => {
 		expect( ours, 'outbound requests from our files (SPEC §13)' ).toEqual( [] );
 	} );
 } );
+
+test.describe( 'The typed values stay in the tab (F13)', () => {
+	test.beforeAll( seed );
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'PUT', path: '/wp/v2/plugins/performant-quantity-calculator-for-woocommerce/performant-quantity-calculator-for-woocommerce', data: { status: 'active' } } );
+	} );
+
+	test( 'the values come back after another page and back, with one calculate', async ( { page, requestUtils } ) => {
+		const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
+		await page.goto( link );
+		await fillWall( page, WORKED );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		await page.goto( '/cart/' );
+		const calculates: string[] = [];
+		page.on( 'request', ( r ) => r.url().includes( 'performant-quantity/v1/calculate' ) && calculates.push( r.url() ) );
+		await page.goBack();
+		for ( const [ label, value ] of Object.entries( WORKED ) ) {
+			await expect( page.getByLabel( label ) ).toHaveValue( value );
+		}
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		expect( calculates ).toHaveLength( 1 );
+	} );
+
+	test( 'a new tab starts empty', async ( { page, context, requestUtils } ) => {
+		const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
+		await page.goto( link );
+		await fillWall( page, WORKED );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		const other = await context.newPage();
+		await other.goto( link, { waitUntil: 'domcontentloaded' } );
+		await expect( other.getByLabel( 'Wall length' ) ).toHaveValue( '' );
+		await expect( other.locator( '.perfqty-list' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'an input key the calculator does not have is dropped', async ( { page, requestUtils } ) => {
+		const link = await pageLink( requestUtils, 'Wall estimate shortcode' );
+		await page.goto( link );
+		await fillWall( page, WORKED );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		await page.evaluate( () => {
+			const key = Object.keys( sessionStorage ).find( ( k ) => k.startsWith( 'perfqty-' ) )!;
+			const entry = JSON.parse( sessionStorage.getItem( key )! );
+			entry.inputs.not_a_field = '9';
+			sessionStorage.setItem( key, JSON.stringify( entry ) );
+		} );
+		await page.reload();
+		await expect( page.locator( '.perfqty-field' ) ).toHaveCount( 4 );
+		await expect( page.locator( '[name="not_a_field"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+	} );
+
+	test( 'blocked sessionStorage: it works as before, silently', async ( { page, requestUtils } ) => {
+		const logged: string[] = [];
+		// Only what our own script logs counts; other scripts and blocked outside resources are not ours.
+		page.on( 'console', ( m ) => m.location().url.includes( 'performant-quantity' ) && logged.push( m.text() ) );
+		page.on( 'pageerror', ( e ) => ( e.stack ?? '' ).includes( 'performant-quantity' ) && logged.push( e.message ) );
+		await page.addInitScript( () => {
+			Object.defineProperty( window, 'sessionStorage', {
+				get() {
+					throw new DOMException( 'blocked', 'SecurityError' );
+				},
+			} );
+		} );
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, WORKED );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		expect( logged ).toEqual( [] );
+	} );
+
+	test( 'nothing of ours in localStorage, cookies or the markup', async ( { page, context, requestUtils } ) => {
+		const before = ( await context.cookies() ).map( ( c ) => c.name );
+		await page.goto( await pageLink( requestUtils, 'Wall estimate shortcode' ) );
+		await fillWall( page, { 'Wall length': '41.73', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' } );
+		await expect( page.locator( '.perfqty-list tbody tr' ) ).toHaveCount( 4 );
+		const keys = await page.evaluate( () => Object.keys( localStorage ).filter( ( k ) => k.startsWith( 'perfqty' ) ) );
+		expect( keys ).toEqual( [] );
+		const added = ( await context.cookies() ).filter( ( c ) => ! before.includes( c.name ) );
+		expect( added.filter( ( c ) => /perfqty|41.73/.test( c.name + c.value ) ) ).toEqual( [] );
+		const html = await page.evaluate( () => {
+			const copy = document.documentElement.cloneNode( true ) as HTMLElement;
+			copy.querySelectorAll( 'input, select' ).forEach( ( e ) => e.removeAttribute( 'value' ) );
+			// The list shows the numbers as its working; it is asked for again, not stored in the markup at load.
+			copy.querySelector( '.perfqty-results' )?.replaceChildren();
+			return copy.outerHTML;
+		} );
+		expect( html ).not.toContain( '41.73' );
+	} );
+} );
