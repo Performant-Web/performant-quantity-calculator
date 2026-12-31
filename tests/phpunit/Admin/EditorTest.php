@@ -429,6 +429,66 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( $floor['lines'], $stored['lines'] );
 	}
 
+	/**
+	 * The fields of the server-drawn form, as a browser without JavaScript sends them: names and values,
+	 * no disabled field, a checkbox only when ticked, a select's chosen option (or its first).
+	 *
+	 * @param string $html The meta box.
+	 * @return array<string, mixed> The posted `perfqty` array.
+	 */
+	private function posted_by_a_browser_without_js( string $html ): array {
+		// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOM property names.
+		$doc = new \DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+		$pairs = array();
+		foreach ( ( new \DOMXPath( $doc ) )->query( '//input[@name] | //select[@name] | //textarea[@name]' ) as $field ) {
+			$name = $field->getAttribute( 'name' );
+			if ( 0 !== strpos( $name, 'perfqty[' ) || $field->hasAttribute( 'disabled' ) ) {
+				continue;
+			}
+			if ( 'select' === $field->tagName ) {
+				$value = null;
+				foreach ( $field->getElementsByTagName( 'option' ) as $option ) {
+					$value = $value ?? $option->getAttribute( 'value' );
+					if ( $option->hasAttribute( 'selected' ) ) {
+						$value = $option->getAttribute( 'value' );
+					}
+				}
+			} elseif ( 'textarea' === $field->tagName ) {
+				$value = $field->textContent;
+			} elseif ( in_array( $field->getAttribute( 'type' ), array( 'checkbox', 'radio' ), true ) ) {
+				if ( ! $field->hasAttribute( 'checked' ) ) {
+					continue;
+				}
+				$value = $field->hasAttribute( 'value' ) ? $field->getAttribute( 'value' ) : 'on';
+			} else {
+				$value = $field->getAttribute( 'value' );
+			}
+			$pairs[] = rawurlencode( $name ) . '=' . rawurlencode( (string) $value );
+		}
+		// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		parse_str( implode( '&', $pairs ), $posted );
+		return $posted['perfqty'] ?? array();
+	}
+
+	public function test_the_server_drawn_form_posted_without_javascript_saves_the_floor_definition() {
+		$floor_id = (int) CalculatorsV02Fixture::floor()['calculator'];
+		$posted   = $this->posted_by_a_browser_without_js( $this->box( $floor_id ) );
+		$this->assertSame( 'choice', $posted['inputs'][2]['type'] );
+		$this->assertNotEmpty( $posted['lines'][2]['show_if']['input'] );
+		$id = $this->new_calculator();
+		$this->submit( $id, $posted );
+
+		$this->assertFalse( metadata_exists( 'post', $id, CalculatorType::META_DRAFT ) );
+		$floor  = (array) Definition::load( $floor_id );
+		$stored = (array) Definition::load( $id );
+		$this->assertSame( 'choice', $stored['inputs'][2]['type'] );
+		$this->assertNotEmpty( $stored['lines'][2]['show_if'] );
+		$this->assertSame( $floor['inputs'], $stored['inputs'] );
+		$this->assertSame( $floor['lines'], $stored['lines'] );
+	}
+
 	public function test_the_blank_rows_of_the_form_change_nothing() {
 		$form                         = $this->floor_form();
 		$form['inputs'][]             = array_merge( EditorForm::BLANK_INPUT, array( 'options' => array( EditorChoice::BLANK_OPTION ) ) );
@@ -506,12 +566,13 @@ class EditorTest extends WP_UnitTestCase {
 
 		$this->assertNull( Definition::load( $id ) );
 		$draft = json_decode( (string) get_post_meta( $id, CalculatorType::META_DRAFT, true ), true );
-		if ( 'choice' === $form['inputs'][2]['type'] ) {
+		$this->assertSame( $form['inputs'][2]['type'], $draft['inputs'][2]['type'] );
+		if ( 'choice' === $form['inputs'][2]['type'] ) { // A type that is not a choice has no options to keep.
 			$this->assertSame( $form['inputs'][2]['options'], $draft['inputs'][2]['options'] );
 		}
 		$this->assertSame( $form['lines'][2]['show_if'], $draft['lines'][2]['show_if'] ?? null );
 		$html = $this->box( $id );
-		if ( 'inputs-2-options' !== $field ) { // The options table as a whole has no field of its own.
+		if ( 'inputs-2-options' !== $field ) { // Skipped for the options table as a whole: it has no field of its own to point at.
 			$this->assertMatchesRegularExpression( '/id="perfqty-f-' . $field . '"[^>]*aria-describedby="perfqty-err-' . $field . '"/', $html );
 		}
 		$this->assertMatchesRegularExpression( '/<p class="error-message" id="perfqty-err-' . $field . '">' . preg_quote( esc_html( $text ), '/' ) . '<\/p>/', $html );
