@@ -322,7 +322,7 @@ To show a calculator on a product's page, the owner puts the shortcode in the pr
 - [ ] Given the shortcode with the id of a draft calculator, then a shop manager sees "This calculator is not published." and a logged-out visitor sees nothing.
 - [ ] Given the block in a block theme, the shortcode in Elementor's shortcode widget, in the classic editor and in a product's description, then the calculator renders and calculates in each.
 - [ ] Given a 400-pixel-wide screen, then the fields, the list and the buttons are in one column and no part scrolls sideways.
-- [ ] Given the calculator's markup, then every field has a `<label for>`; a field with an error has `aria-invalid="true"` and an `aria-describedby` pointing at its error text; a new list is put inside the results region that has `aria-live="polite"`; the Tab key goes through the fields, Calculate and "Add to cart" in that order; and axe-core reports no serious or critical violation. (How it sounds in a screen reader is checked by hand at release, QUALITY.md §7.)
+- [x] Given the calculator's markup, then every field has a `<label for>`; a field with an error has `aria-invalid="true"` and an `aria-describedby` pointing at its error text; a new list is put inside the results region that has `aria-live="polite"`; the Tab key goes through the fields, Calculate and "Add to cart" in that order; and axe-core reports no serious or critical violation. (How it sounds in a screen reader is checked by hand at release, QUALITY.md §7.)
 
 **F4 The list.** Code: `Rest` (`POST /calculate`), `Inputs`, `Calculation`, `ProductCheck`, `assets/calculator.js`.
 
@@ -539,7 +539,7 @@ A choice input has no `min`, `max`, `whole` or `unit`; they are dropped when it 
 - [ ] Given each row of the F10 error table, then the save is not valid with that text beside the field.
 - [x] Given a page held by the lab's cache, and an option added to the layout input afterwards, then the first calculation redraws the drop-down with the new option, keeps the typed values, and shows F4's "This calculator has been updated…" text.
 - [x] Given a page with the Floor calculator, then the drop-down has a label tied to it with `for`, and sends only the option key: no option value, product id or price.
-- [ ] Given a page with the Floor calculator, then axe-core reports no serious or critical violation. (Release gate: not yet run, needs the axe-core dependency; see #123.)
+- [x] Given a page with the Floor calculator, then axe-core reports no serious or critical violation. (`a11y.spec.ts`.)
 - [ ] Given every v0.1 criterion, then it still holds.
 
 **F11 A unit switch, and feet and inches in one field.** Code: `Units` (conversion and the feet-and-inches reading), `Inputs`, `Definition`, `Formula\Working`, `Front\Embed`, `assets/calculator.js`, `assets/src/editor.js`. The plugin ships no conversion table: the owner types the factor.
@@ -580,7 +580,7 @@ The value is feet + inches ÷ 12. `10 ft 6 in`, `10'6"`, `10' 6.0"` and `10.5` a
 - [x] Given a width of 4 in metres and the same width as 13.12336 in feet, then the two lists are identical, apart from the working's leading part.
 - [x] Given each row of the F11 error table, then the save is not valid with that text.
 - [x] Given the unit-switch vectors file (§12), then each typed text gives the listed value or the listed error.
-- [ ] Given a page with the Floor calculator, then the select has an accessible name, one column at 400 pixels, and axe-core reports no serious or critical violation.
+- [x] Given a page with the Floor calculator, then the select has an accessible name, one column at 400 pixels, and axe-core reports no serious or critical violation.
 
 **F12 Sample orders.** Code: `Samples` (what a line offers, and each sample's state), `Definition`, `ProductCheck`, `CartAdder`, `Rest`, `assets/src/list.js`, `assets/calculator.js`, `Admin\EditorForm`, `assets/src/editor.js`. A sample is an ordinary product the owner makes in WooCommerce (a swatch of flooring, a tile, a piece of fabric) with its own price and shipping class. The plugin sets and stores no price and no shipping class (Must never 3), and the cart line is as if the product had been added from its own page.
 
