@@ -825,11 +825,15 @@ function perfqtyNamePickers( root ) {
 			'.select2-selection__rendered'
 		);
 		if ( label && box ) {
-			label.id = select.id + '-label';
-			label.textContent = label.textContent.replace(
+			// Write only what changed: the observer below watches this table, so a rewrite would trigger itself forever.
+			const text = label.textContent.replace(
 				/\d+/,
 				select.name.match( /\[(\d+)\]/ )[ 1 ] * 1 + 1
 			);
+			if ( label.textContent !== text ) {
+				label.textContent = text;
+			}
+			label.id = select.id + '-label';
 			box.setAttribute( 'aria-labelledby', label.id );
 		}
 	} );
