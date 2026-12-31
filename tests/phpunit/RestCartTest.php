@@ -320,6 +320,9 @@ class RestCartTest extends WP_UnitTestCase {
 		if ( 'yes' === $hpos ) {
 			wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
 		}
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
 		global $wpdb;
 		$floor = \Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture::floor();
 		$lists = array(
@@ -327,6 +330,9 @@ class RestCartTest extends WP_UnitTestCase {
 			array( $this->ids['calculators']['wall'], $this->values(), array() ),
 		);
 		foreach ( $lists as $i => $list ) {
+			$wpdb->queries = array();
+			$wpdb->get_var( 'SELECT 1' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Warm caches may mean the request makes no query, so prove recording is on first.
+			$this->assertNotEmpty( $wpdb->queries, 'SAVEQUERIES is on, so the count below means something.' );
 			$wpdb->queries = array();
 			$this->cart( ...$list );
 			$ours = 0;
