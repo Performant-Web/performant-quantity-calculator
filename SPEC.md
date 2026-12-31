@@ -109,6 +109,12 @@ Flooring Calculator for WooCommerce (no paid version):
 | A unit of measure per product, from lists (Flexible Quantity) | v0.2: the owner lists other units for an input and says how many of the input's own unit each one equals; the shopper switches; the store converts. No conversion table ships | F11 |
 | Dimensions typed by the shopper (listed under PRO by Flexible Quantity) | v0.2: also feet and inches in one field | F11 |
 
+**Parity, v0.3.** The v0.1 and v0.2 tables above are not edited. This row says what v0.3 does with the one row still marked **later** in the v0.1 table:
+
+| Their free version | Ours | Where |
+| --- | --- | --- |
+| Remembers the entered area during the visit | v0.3: the values typed are kept in the shopper's own tab only, until it closes, and filled back in when the calculator is drawn again in that tab. Nothing is stored on the site or sent anywhere new. Not across tabs or visits | F13 |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -130,7 +136,7 @@ On top of STANDARDS §1. Checked against §4: rule 5 means the list comes from o
 5. **Trust a product or a quantity sent by the browser.** A request carries the calculator's id and the typed values only. The store works out the products and quantities from the saved definition, for the list and again for the cart.
 6. **Touch the cart unasked.** Items are added only when the shopper presses the button. Nothing already in the cart is removed or reduced.
 7. **Contact another host.** The plugin makes no HTTP request of its own, from the server or from the browser, and loads nothing from a third party.
-8. **Keep anything about a shopper.** No IP address, user id, cookie or session of ours, and no record of what was typed, with one exception: the latest calculation that failed, per calculator (the numbers typed and the time; F6).
+8. **Keep anything about a shopper.** No IP address, user id, cookie or session of ours, and no record of what was typed, with two exceptions: the latest calculation that failed, per calculator (the numbers typed and the time; F6), and the values typed, kept only in the shopper's own browser tab (`sessionStorage`) until it is closed, never sent anywhere else (F13).
 9. **Do unbounded work** (STANDARDS N8). Calculators, inputs, lines and formula length are capped (§9), a request works through at most 20 lines, and the product check runs in batches.
 
 ## 7. Scope
@@ -170,6 +176,14 @@ The plugin does the whole job for one store, and all of it is free: no account, 
 | Sample orders: a line can offer a sample, an ordinary product with its own price, with a limit per order (F12) | yes |
 
 A sample's price and shipping class are its product's own, set in WooCommerce: the plugin moves no money and sets no price (Must never 3). A sample is offered by a calculator's line, not by a product page: settings live on the calculator, never on products.
+
+**v0.3 scope** (written 2026-12-31 from the one **later** row of the v0.1 parity table, decided in issue #162). It needs no outside connection, no new dependency and no new data kept about shoppers.
+
+| Capability | In v0.3 |
+| --- | --- |
+| Remembers the values typed during the visit, in the shopper's tab only (F13) | yes |
+
+**Not in v0.3:** remembering across tabs or visits (`localStorage`, a cookie), and remembering on the server.
 
 **Not in v0.2:** a limit per customer on samples. It means reading a shopper's past orders, which would change the privacy statement (§13).
 
@@ -635,6 +649,16 @@ The value is feet + inches ÷ 12. `10 ft 6 in`, `10'6"`, `10' 6.0"` and `10.5` a
 - [ ] Given an order placed from that cart with HPOS on, and again with HPOS off, then the order holds the sample as a line, and the plugin has written no order.
 - [x] Given a page with the Floor calculator, then before any interaction there is no sample, product id or price in the page, and no request is made.
 
+**F13 Remembering the typed values during the visit (v0.3).** Code: `assets/calculator.js` (the store and the restore), `Front\Embed` (the calculator's id in the markup, already there). Each calculator on a page keeps the values typed into its fields in the tab's `sessionStorage`, under a key made from the calculator's id, and written each time a field changes. A calculator drawn again in the same tab (another page, the back button, a reload) fills its fields from that entry, and then works out its list once, as if the values had been typed. A stored value for an input the calculator no longer has is dropped; a stored value that is no longer valid shows the usual error beside its field. A tab that is new starts empty. Nothing new is sent: the values go only in the `POST /calculate` request the form already makes. Storage that is unavailable or full is ignored, and the calculator works as in v0.2. No cookie, no `localStorage`, no server record. The values are the typed text only, as in §6 Must never 5: nothing in the store decides a product or a quantity.
+
+- [ ] Given the Wall calculator on a page with values typed, when the shopper goes to the cart and comes back, then the fields hold the same values and the list is shown, from one request.
+- [ ] Given values typed in one tab, when a new tab opens the same page, then the fields are empty and no list is shown.
+- [ ] Given a stored value for an input the calculator no longer has (after an owner's edit, F1), then that value is dropped and the calculator shows its current inputs.
+- [ ] Given `sessionStorage` unavailable (blocked by the browser), then the calculator works as in v0.2 and no error is shown.
+- [ ] Given the values stored, then the browser holds no value of ours in `localStorage` or in a cookie, and the page's markup holds none.
+
+Tests: Playwright `calculator.spec.ts` (the first, second and fourth rows above; the third with the fixture's definition changed).
+
 ## 9. Design
 
 - **Components** (24, one job each; CORE excluded): `CalculatorType` (post type, meta registration, the cap), `Definition` (the F1 rules, normalising, the version), `Formula\Parser` (text to a tree or an error), `Formula\Evaluator` (a tree and values to a number or an error), `Formula\Working` (a tree and values to the working), `Inputs` (typed text to numbers, with the per-field errors), `Calculation` (F2's steps: values to rows), `ProductCheck` (a product and a quantity to a state and prices), `CartAdder` (rows into the cart through WooCommerce, and the notices), `Problems` (the stored problems and failures: read, write, the one-hour rule), `Front\Embed` (the block with its editor script `assets/block.js`, the shortcode, the markup, the assets), `assets/calculator.js` with `calculator.css` (requests, the list, every F4 and F5 state), `Admin\Editor` (saving, the draft, the publishing guard), `Admin\EditorForm` (the meta box's form), `Admin\EditorChoice` (F10: the options table, the default and "Show only when", drawn and read; split from `Admin\EditorForm` by job), `Admin\EditorUnits` (F11: the "Other units" table, drawn and read), `Admin\EditorSample` (F12: a line's "Offer a sample" part, drawn and read), `assets/editor.css` (the meta box's layout: the two tables fit the column at 1280 px and stack at 782 px and below), `assets/src/editor-options.js` (F10: the options table), `assets/src/editor-units.js` (F11: the "Other units" table), `assets/src/editor-choice.js` (F10: the Type select, "Show only when", the test panel's select for a choice), `assets/src/editor.js` (rows, key suggestions, the test panel; built into `assets/editor.js` with `assets/src/list.js`, the list-drawing module that `calculator.js` also uses), `Admin\Screen` (the menu entry, the redirect of WordPress's list, the nonce-checked actions), `Admin\ScreenView` (drawing the list, the trash view, the delete question and "Keep data"), `Admin\RowActions` (the links under a calculator's name: Edit, Copy, Trash; Restore, Delete permanently), `Status` (header; hands Site Health and the diagnostics to `Diagnostics`), `Diagnostics` (the diagnostics text and the Site Health section), `Jobs` (`CheckJob` and its scheduling rules, on CORE C5), `Rest` (the routes), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
@@ -793,6 +817,7 @@ Edge cases to test, each with its expected result: the same product in two lines
 | F10 | PHPUnit `DefinitionTest`, `InputsTest`, `ConditionsTest`, `CalculationTest`, `WorkingTest`; Playwright `editor.spec`, `calculator.spec`, `cache.spec`, `a11y.spec` | every F10 criterion and each row of its error table; a hidden line's formula never runs |
 | F11 | PHPUnit `UnitsTest` with `units.json`, `InputsTest`, `WorkingTest`, `DefinitionTest`; Playwright `calculator.spec`, `a11y.spec` | every F11 criterion; for 1,000 seeded random inputs to the Floor calculator, in either unit, each quantity is a whole multiple of the line's `multiple` and at least the amount minus 0.000001 × `multiple` (Must never 1) |
 | F12 | PHPUnit `SamplesTest`, `CartAdderTest`, `RestTest`; Playwright `cart.spec`, `permissions.spec`, `editor.spec` | every F12 criterion; no order read or written with HPOS on and off |
+| F13 | Playwright `calculator.spec` (the cart round trip, a new tab, `sessionStorage` unavailable); no `localStorage`, cookie or markup value of ours after typing | every F13 criterion |
 | Must never 5, 6 | PHPUnit `RestTest`, `CartAdderTest` | a body naming a product, a price or a quantity changes nothing; `samples` and `units` change only what F11 and F12 say; no cart line is removed or reduced |
 | Must never 7, 8 | the request log; `no-outbound.spec`; a database scan after `calculator.spec` | no other host; after calculations with units, choices and samples, and two carts with samples, the only new rows of ours are those of the v0.1 test; no order meta, no user meta |
 | §10 v0.2 | the budget tests; the build's size check | every line of the v0.2 budget |
@@ -803,9 +828,10 @@ Edge cases to test, each with its expected result: a choice input whose option i
 
 - **External requests: none.** The plugin makes no HTTP request from the server and loads nothing from another host in the browser. The readme's "External services" section says so. Nothing is ever sent to us. No account with us, no card, no email address asked for.
 - **Cookies:** none of ours. Adding items makes WooCommerce set its own cart and session cookies, as any add to cart does.
-- **Personal data stored:** none. What a shopper types is used for the calculation and thrown away. The one trace is the latest failed calculation per calculator (F6): the numbers typed and the time, with no IP address, user or session. So no exporter or eraser is registered; `Lifecycle` adds a short privacy-policy suggestion (CORE C13) saying that the plugin stores nothing about shoppers.
+- **Personal data stored:** none. What a shopper types is used for the calculation and thrown away, except that from v0.3 the browser keeps it in that tab until the tab closes (F13). The one trace on the site is the latest failed calculation per calculator (F6): the numbers typed and the time, with no IP address, user or session. So no exporter or eraser is registered; `Lifecycle` adds a short privacy-policy suggestion (CORE C13) saying that the plugin stores nothing about shoppers.
 - **Security beyond STANDARDS §3:** formulas can be written only by a user with `manage_woocommerce`, and are parsed, never executed (Must never 4). The two public routes accept only a calculator's id, its version and the typed values, in a body of 4 KB at most; they can add only that calculator's own products, at the store's own quantities and prices, to the sender's own cart, which is no more than WooCommerce's own add-to-cart links allow. Labels, units, help texts, notes and explanations are plain text, escaped when shown; the working is built from numbers and the formula's own symbols. Reasons copied from other plugins' notices have their tags removed and are escaped.
 
+- **v0.3.** The typed values stay in the shopper's own browser tab (`sessionStorage`, F13) until it closes. They are not stored on the site, not in a cookie or `localStorage`, and not sent anywhere except in the `POST /calculate` request the form already makes. No exporter or eraser is needed. The privacy-policy text is unchanged.
 - **v0.2.** Nothing new is stored (§9), nothing is sent anywhere, and no order is read or written. No exporter or eraser is needed, since nothing is kept. The new fields of the two public routes (`units`, `samples`) are checked as strictly as the others: a whole number, or a number in a list, for each; the body stays 4 KB at most. Option labels, unit names, sample labels and the "Copy of" title are plain text, escaped when shown. A formula still sees only numbers; an option's value reaches it as a number, never as text.
 
 ## 14. Install, upgrade, deactivate, uninstall
