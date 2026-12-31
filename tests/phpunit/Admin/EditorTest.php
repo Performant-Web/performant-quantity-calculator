@@ -367,6 +367,49 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $http );
 	}
 
+	public function test_a_save_with_a_sample_stays_within_the_budget() {
+		$form = $this->floor_form();
+		$id   = $this->new_calculator();
+		global $wpdb;
+		$loads = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $class_name ) use ( &$loads ) {
+				++$loads;
+				return $class_name;
+			}
+		);
+		$http = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$http ) {
+				++$http;
+				return $pre;
+			}
+		);
+		if ( defined( 'SAVEQUERIES' ) && ! SAVEQUERIES ) {
+			$this->markTestSkipped( 'SAVEQUERIES is false, so the queries cannot be counted.' );
+		}
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own constant.
+		}
+		$wpdb->queries = array();
+		$this->submit( $id, $form );
+		// Prove the measurement worked: an empty list would pass every bound below.
+		$this->assertNotEmpty( $wpdb->queries, 'SAVEQUERIES recorded nothing.' );
+		$ours = array();
+		foreach ( $wpdb->queries as $query ) {
+			if ( 1 === preg_match( '/Performant\\\\QuantityCalculator\\\\(?!Tests)/', (string) $query[2] ) ) {
+				$ours[] = $query[0];
+			}
+		}
+		$this->assertGreaterThanOrEqual( 1, count( $ours ), 'The save wrote no query of ours; the stack filter matched nothing.' );
+		$this->assertLessThanOrEqual( 16, count( $ours ), implode( "\n", $ours ) );
+		// Three line products (Tile, Adhesive, Sale brick) and the Tile sample: four loads, no variation parent.
+		$this->assertSame( 4, $loads );
+		$this->assertSame( 0, $http );
+	}
+
 	public function test_a_subscriber_changes_nothing() {
 		$id = $this->ids['calculators']['wall'];
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
