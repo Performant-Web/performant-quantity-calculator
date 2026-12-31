@@ -651,11 +651,11 @@ The value is feet + inches ÷ 12. `10 ft 6 in`, `10'6"`, `10' 6.0"` and `10.5` a
 
 **F13 Remembering the typed values during the visit (v0.3).** Code: `assets/calculator.js` (the store and the restore), `Front\Embed` (the calculator's id in the markup, already there). Each calculator on a page keeps the values typed into its fields in the tab's `sessionStorage`, under a key made from the calculator's id, and written each time a field changes. A calculator drawn again in the same tab (another page, the back button, a reload) fills its fields from that entry, and then works out its list once, as if the values had been typed. A stored value for an input the calculator no longer has is dropped; a stored value that is no longer valid shows the usual error beside its field. A tab that is new starts empty. Nothing new is sent: the values go only in the `POST /calculate` request the form already makes. Storage that is unavailable or full is ignored, and the calculator works as in v0.2. No cookie, no `localStorage`, no server record. The values are the typed text only, as in §6 Must never 5: nothing in the store decides a product or a quantity.
 
-- [ ] Given the Wall calculator on a page with values typed, when the shopper goes to the cart and comes back, then the fields hold the same values and the list is shown, from one request.
-- [ ] Given values typed in one tab, when a new tab opens the same page, then the fields are empty and no list is shown.
-- [ ] Given a stored value for an input the calculator no longer has (after an owner's edit, F1), then that value is dropped and the calculator shows its current inputs.
-- [ ] Given `sessionStorage` unavailable (blocked by the browser), then the calculator works as in v0.2 and no error is shown.
-- [ ] Given the values stored, then the browser holds no value of ours in `localStorage` or in a cookie, and the page's markup holds none.
+- [x] Given the Wall calculator on a page with values typed, when the shopper goes to the cart and comes back, then the fields hold the same values and the list is shown, from one request.
+- [x] Given values typed in one tab, when a new tab opens the same page, then the fields are empty and no list is shown.
+- [x] Given a stored value for an input the calculator no longer has (after an owner's edit, F1), then that value is dropped and the calculator shows its current inputs.
+- [x] Given `sessionStorage` unavailable (blocked by the browser), then the calculator works as in v0.2 and no error is shown.
+- [x] Given the values stored, then the browser holds no value of ours in `localStorage` or in a cookie, and the page's markup holds none.
 
 Tests: Playwright `calculator.spec.ts` (the first, second and fourth rows above; the third with the fixture's definition changed).
 
