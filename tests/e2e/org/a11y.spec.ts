@@ -35,7 +35,15 @@ async function pageLink( requestUtils: any, title: string ): Promise<string> {
 	return pages.find( ( p ) => p.title.rendered === title )!.link;
 }
 
-const calculatorId = ( title: string ) => wp( 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', `--name=${ title.toLowerCase().replace( / /g, '-' ) }`, '--field=ID' ).trim().split( '\n' )[ 0 ];
+// By title: a draft has no slug to look up by.
+const calculatorId = ( title: string ) => {
+	const rows: { ID: number; post_title: string }[] = JSON.parse( wp( 'post', 'list', '--post_type=perfqty_calc', '--post_status=any', '--fields=ID,post_title', '--format=json' ) );
+	const row = rows.find( ( r ) => r.post_title === title );
+	if ( ! row ) {
+		throw new Error( `The fixture has no calculator named "${ title }".` );
+	}
+	return String( row.ID );
+};
 const editUrl = ( title: string ) => `/wp-admin/post.php?post=${ calculatorId( title ) }&action=edit`;
 
 test.beforeEach( async ( { requestUtils } ) => {
