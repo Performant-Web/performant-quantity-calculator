@@ -4,7 +4,8 @@ import { mainFlow, OUR_SCREEN, setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, no-email (QUALITY §3, SPEC §7): the plugin sends no mail. The test-only mu-plugin
 // tests/e2e/fixtures/mail-logger.php short-circuits every wp_mail() and notes it. None of the flows
-// below makes core send mail either, so any mail caught is a defect.
+// below makes core send mail either, so any mail caught is a defect. The one mail the test sends itself
+// (a probe, first in the test) proves the logger is loaded: the only call it may log is that probe.
 const SLUG = 'performant-quantity-calculator-for-woocommerce';
 const seed = () => testsCli( `wp eval-file wp-content/plugins/${ SLUG }/tests/e2e/fixtures/seed-calculators.php` );
 const WORKED = { 'Wall length': '40', 'Wall height': '8', 'Doors and windows': '21', Corners: '4' };
@@ -25,6 +26,9 @@ test.describe( 'Org pain suite: no email', () => {
 	} );
 
 	test( 'activation, use, the product check, a shopper and the settings send no mail', async ( { browser, page, admin, editor, requestUtils } ) => {
+		// Positive control: one deliberate mail through the logger, so a logger that isn't loaded fails here, not silently.
+		testsCli( `wp eval 'wp_mail( "probe@example.invalid", "perfqty-probe", "probe" );'` );
+
 		await setPluginStatus( requestUtils, 'inactive' );
 		await setPluginStatus( requestUtils, 'active' );
 		await mainFlow( { browser, page, admin, editor, requestUtils } );
@@ -67,6 +71,6 @@ test.describe( 'Org pain suite: no email', () => {
 
 		const calls = mailCalls();
 		console.table( calls.map( ( call ) => ( { subject: call.subject, recipients: call.recipients, caller: call.callers.find( ( file ) => file.startsWith( 'plugins/' ) ) } ) ) );
-		expect( calls, 'wp_mail() calls (SPEC §7: the plugin sends nothing)' ).toEqual( [] );
+		expect( calls.map( ( call ) => call.subject ), 'wp_mail() calls (SPEC §7: the plugin sends nothing; only the probe)' ).toEqual( [ 'perfqty-probe' ] );
 	} );
 } );
