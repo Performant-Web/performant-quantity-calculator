@@ -13,6 +13,7 @@ use Performant\QuantityCalculator\Core\Jobs as Runner;
 use Performant\QuantityCalculator\Jobs;
 use Performant\QuantityCalculator\Problems;
 use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsFixture;
+use Performant\QuantityCalculator\Tests\Fixtures\CalculatorsV02Fixture;
 use WP_UnitTestCase;
 
 /**
@@ -119,6 +120,47 @@ class JobsTest extends WP_UnitTestCase {
 		Runner::run( 'check' );
 		$this->assertSame( 0, Jobs::progress()['total'] );
 		$this->assertSame( 23, Jobs::last_run()['checked'] );
+	}
+
+	public function test_a_batch_checks_each_lines_sample_in_the_same_batch() {
+		$floor  = CalculatorsV02Fixture::floor();
+		$source = (string) get_post_meta( $floor['calculator'], CalculatorType::META_DEFINITION, true );
+		$copies = array();
+		for ( $i = 0; $i < 10; $i++ ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'   => CalculatorType::POST_TYPE,
+					'post_status' => 'draft',
+				)
+			);
+			update_post_meta( $id, CalculatorType::META_DEFINITION, wp_slash( $source ) );
+			wp_update_post(
+				array(
+					'ID'          => $id,
+					'post_status' => 'publish',
+				)
+			);
+			$copies[] = $id;
+		}
+		// A batch takes live calculators by ID, so the fixture's own calculators would use the slots first.
+		foreach ( CalculatorType::live_ids() as $id ) {
+			if ( ! in_array( $id, $copies, true ) ) {
+				wp_trash_post( $id );
+			}
+		}
+		$this->assertCount( 10, CalculatorType::live_ids() );
+		wp_trash_post( $floor['products']['tile_sample'] );
+		Runner::cancel_all( 'check' );
+		Runner::run( 'check' );
+		$this->assertSame( 10, Jobs::last_run()['checked'] );
+		$sample = array(
+			'line' => 1,
+			'code' => 'unavailable',
+			'part' => 'sample',
+		);
+		foreach ( $copies as $id ) {
+			$this->assertContains( $sample, Problems::get( $id ), "Calculator $id did not check its sample in the batch." );
+		}
 	}
 
 	public function test_a_database_error_stops_the_run() {

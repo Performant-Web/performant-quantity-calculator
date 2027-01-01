@@ -10,4 +10,6 @@
 
 **Build order, v0.2** (after v0.1's milestones 1 to 5; each milestone's detail is in SPEC §8, "v0.2: F8 to F12"): Milestone 6: `Savings` and the sale lines of the list (F9). Milestone 7: `Admin\Duplicator` and the Copy link (F8); independent of 6. Milestone 8: choice inputs and conditional lines (F10): `Conditions`, the `Definition` rules, `Inputs`, `Calculation` step 0, the working's leading parts, the editor and form fields, the v0.2 fixture. Milestone 9, after 8: units and feet and inches (F11): `Units`, `Inputs`, the working, the unit select, the `units` request field. Milestone 10, after 6 and 8: sample orders (F12): `Samples`, the product check of samples, `CartAdder`, the list's samples, the editor's fields, CLI and diagnostics. Open question 6 (SPEC §15) is settled in the first issue of milestone 9, question 7 in the first of milestone 10.
 
+**v0.3** (written 2026-12-31 from issue #162, decided by the lead on 2026-12-30): remembers the values typed during the visit, in the shopper's own tab only (F13). Banked work (`priority:3`): the planner files the build issue once this SPEC change is merged; there is no build order yet.
+
 **Next:** feedback from the first users, then whatever is left of the **later** rows of the parity table, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships).

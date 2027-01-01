@@ -1,4 +1,5 @@
 === Performant Quantity Calculator for WooCommerce ===
+Contributors: performantweb
 Tags: quantity calculator, materials calculator, building materials, measurement calculator, woocommerce
 Requires at least: 6.8
 Tested up to: 7.2
@@ -96,9 +97,11 @@ This plugin makes no request to another site, neither from your server nor from 
 
 == Privacy ==
 
+The values a shopper types stay in that browser tab (its `sessionStorage`) until the tab closes, so the calculator can fill them back in; they are not sent to the site except in the calculation request the form already makes.
+
 Cookies: the plugin sets none of its own. Adding items makes WooCommerce set its own cart and session cookies, as any add to cart does.
 
-Personal data: the plugin keeps none. What a shopper types is used for the calculation and then thrown away, except the latest failed calculation for each calculator, which is kept as the numbers typed and the time, with nothing that identifies who typed them.
+Personal data: the plugin keeps none. What a shopper types is used for the calculation and then thrown away on the site, except the latest failed calculation for each calculator, which is kept as the numbers typed and the time, with nothing that identifies who typed them.
 
 == Uninstall ==
 
@@ -119,4 +122,5 @@ Uninstalling deletes the calculators, the plugin's options, its event log and it
 * Uninstalling removes the calculators and the plugin's options on every site, unless "Keep data" is on; products are never touched.
 * "Copy diagnostics" at the foot of the Quantity Calculators screen and in Site Health → Info: counts, ids, problem codes and versions for support, with no formula, product name, typed value or price.
 * A privacy-policy suggestion: the plugin stores nothing about shoppers.
+* The values a shopper types are kept in that browser tab only and filled back in when the calculator is drawn again in the tab (another page, back button, reload).
 * On screens under 600 px wide, each row of the list shows the Quantity, Price and Total headings next to their numbers.

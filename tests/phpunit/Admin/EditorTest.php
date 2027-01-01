@@ -367,6 +367,49 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $http );
 	}
 
+	public function test_a_save_with_a_sample_stays_within_the_budget() {
+		$form = $this->floor_form();
+		$id   = $this->new_calculator();
+		global $wpdb;
+		$loads = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $class_name ) use ( &$loads ) {
+				++$loads;
+				return $class_name;
+			}
+		);
+		$http = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$http ) {
+				++$http;
+				return $pre;
+			}
+		);
+		if ( defined( 'SAVEQUERIES' ) && ! SAVEQUERIES ) {
+			$this->markTestSkipped( 'SAVEQUERIES is false, so the queries cannot be counted.' );
+		}
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own constant.
+		}
+		$wpdb->queries = array();
+		$this->submit( $id, $form );
+		// Prove the measurement worked: an empty list would pass every bound below.
+		$this->assertNotEmpty( $wpdb->queries, 'SAVEQUERIES recorded nothing.' );
+		$ours = array();
+		foreach ( $wpdb->queries as $query ) {
+			if ( 1 === preg_match( '/Performant\\\\QuantityCalculator\\\\(?!Tests)/', (string) $query[2] ) ) {
+				$ours[] = $query[0];
+			}
+		}
+		$this->assertGreaterThanOrEqual( 1, count( $ours ), 'The save wrote no query of ours; the stack filter matched nothing.' );
+		$this->assertLessThanOrEqual( 16, count( $ours ), implode( "\n", $ours ) );
+		// Three line products (Tile, Adhesive, Sale brick) and the Tile sample: four loads, no variation parent.
+		$this->assertSame( 4, $loads );
+		$this->assertSame( 0, $http );
+	}
+
 	public function test_a_subscriber_changes_nothing() {
 		$id = $this->ids['calculators']['wall'];
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
@@ -425,6 +468,67 @@ class EditorTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'straight', 'diagonal' ), array_column( $stored['inputs'][2]['options'], 'key' ) );
 		$this->assertSame( 1.15, $stored['inputs'][2]['options'][1]['value'] );
 		$this->assertSame( array( 'diagonal' ), $stored['lines'][2]['show_if']['is'] );
+		$this->assertSame( $floor['inputs'], $stored['inputs'] );
+		$this->assertSame( $floor['lines'], $stored['lines'] );
+	}
+
+	/**
+	 * The fields of the server-drawn form, as a browser without JavaScript sends them: names and values,
+	 * no disabled field, a checkbox only when ticked, a select's chosen option (or its first).
+	 *
+	 * @param string $html The meta box.
+	 * @return array<string, mixed> The posted `perfqty` array.
+	 */
+	private function posted_by_a_browser_without_js( string $html ): array {
+		// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOM property names.
+		$doc = new \DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+		$pairs = array();
+		foreach ( ( new \DOMXPath( $doc ) )->query( '//input[@name] | //select[@name] | //textarea[@name]' ) as $field ) {
+			$name = $field->getAttribute( 'name' );
+			if ( 0 !== strpos( $name, 'perfqty[' ) || $field->hasAttribute( 'disabled' ) ) {
+				continue;
+			}
+			if ( 'select' === $field->tagName ) {
+				$value = null;
+				foreach ( $field->getElementsByTagName( 'option' ) as $option ) {
+					$value = $value ?? $option->getAttribute( 'value' );
+					if ( $option->hasAttribute( 'selected' ) ) {
+						$value = $option->getAttribute( 'value' );
+					}
+				}
+			} elseif ( 'textarea' === $field->tagName ) {
+				$value = $field->textContent;
+			} elseif ( in_array( $field->getAttribute( 'type' ), array( 'checkbox', 'radio' ), true ) ) {
+				if ( ! $field->hasAttribute( 'checked' ) ) {
+					continue;
+				}
+				$value = $field->hasAttribute( 'value' ) ? $field->getAttribute( 'value' ) : 'on';
+			} else {
+				$value = $field->getAttribute( 'value' );
+			}
+			$pairs[] = rawurlencode( $name ) . '=' . rawurlencode( (string) $value );
+		}
+		// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		parse_str( implode( '&', $pairs ), $posted );
+		return $posted['perfqty'] ?? array();
+	}
+
+	public function test_the_server_drawn_form_posted_without_javascript_saves_the_floor_definition() {
+		$floor_id = (int) CalculatorsV02Fixture::floor()['calculator'];
+		$posted   = $this->posted_by_a_browser_without_js( $this->box( $floor_id ) );
+		$this->assertSame( 'choice', $posted['inputs'][2]['type'] );
+		$this->assertNotEmpty( $posted['lines'][2]['show_if']['input'] );
+		$id = $this->new_calculator();
+		$this->submit( $id, $posted );
+
+		$this->assertFalse( metadata_exists( 'post', $id, CalculatorType::META_DRAFT ) );
+		$floor  = (array) Definition::load( $floor_id );
+		$stored = (array) Definition::load( $id );
+		$this->assertSame( 'choice', $stored['inputs'][2]['type'] );
+		$this->assertNotEmpty( $stored['lines'][2]['show_if'] );
+		// Self-check: upper-casing every option label in EditorChoice::posted_options() makes this assertion fail.
 		$this->assertSame( $floor['inputs'], $stored['inputs'] );
 		$this->assertSame( $floor['lines'], $stored['lines'] );
 	}
@@ -506,12 +610,13 @@ class EditorTest extends WP_UnitTestCase {
 
 		$this->assertNull( Definition::load( $id ) );
 		$draft = json_decode( (string) get_post_meta( $id, CalculatorType::META_DRAFT, true ), true );
-		if ( 'choice' === $form['inputs'][2]['type'] ) {
+		$this->assertSame( $form['inputs'][2]['type'], $draft['inputs'][2]['type'] );
+		if ( 'choice' === $form['inputs'][2]['type'] ) { // A type that is not a choice has no options to keep.
 			$this->assertSame( $form['inputs'][2]['options'], $draft['inputs'][2]['options'] );
 		}
 		$this->assertSame( $form['lines'][2]['show_if'], $draft['lines'][2]['show_if'] ?? null );
 		$html = $this->box( $id );
-		if ( 'inputs-2-options' !== $field ) { // The options table as a whole has no field of its own.
+		if ( 'inputs-2-options' !== $field ) { // Skipped for the options table as a whole: it has no field of its own to point at.
 			$this->assertMatchesRegularExpression( '/id="perfqty-f-' . $field . '"[^>]*aria-describedby="perfqty-err-' . $field . '"/', $html );
 		}
 		$this->assertMatchesRegularExpression( '/<p class="error-message" id="perfqty-err-' . $field . '">' . preg_quote( esc_html( $text ), '/' ) . '<\/p>/', $html );
@@ -593,7 +698,30 @@ class EditorTest extends WP_UnitTestCase {
 			'the own product'   => array( array( 'lines.0.sample.product_id' => 'own' ), 'lines-0-sample-product_id', 'Choose a different product for the sample.' ),
 			'a limit'           => array( array( 'lines.0.sample.max_per_order' => '11' ), 'lines-0-sample-max_per_order', 'Enter a whole number from 1 to 10.' ),
 			'a long label'      => array( array( 'lines.0.sample.label' => str_repeat( 'a', 81 ) ), 'lines-0-sample-label', '80 characters at most.' ),
+			'an open attribute' => array( array( 'lines.0.sample.product_id' => 'open' ), 'lines-0-sample-product_id', 'This variation leaves an attribute open. Choose a variation with every attribute set.' ),
 		);
+	}
+
+	/**
+	 * A variation whose one attribute is left as "Any" (an empty value), for the F12 "open" error.
+	 */
+	private function open_variation(): int {
+		$parent = new \WC_Product_Variable();
+		$parent->set_name( 'Open corner' );
+		$parent->set_status( 'publish' );
+		$attr = new \WC_Product_Attribute();
+		$attr->set_name( 'Angle' );
+		$attr->set_options( array( '90', '45' ) );
+		$attr->set_visible( true );
+		$attr->set_variation( true );
+		$parent->set_attributes( array( $attr ) );
+		$parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_attributes( array( 'angle' => '' ) );
+		$variation->set_status( 'publish' );
+		$variation->save();
+		return $variation->get_id();
 	}
 
 	/**
@@ -608,7 +736,12 @@ class EditorTest extends WP_UnitTestCase {
 	public function test_each_f12_error_is_beside_its_field( $changes, $field, $text ) {
 		$form = $this->floor_form();
 		foreach ( $changes as $path => $value ) {
-			$this->set_at( $form, $path, 'own' === $value ? $form['lines'][0]['product_id'] : $value );
+			if ( 'own' === $value ) {
+				$value = $form['lines'][0]['product_id'];
+			} elseif ( 'open' === $value ) {
+				$value = $this->open_variation();
+			}
+			$this->set_at( $form, $path, $value );
 		}
 		$id = $this->new_calculator();
 		$this->submit( $id, $form );

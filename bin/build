@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bin/build: writes assets/editor.js (and assets/calculator.js when its source exists) from assets/src/.
-# Each built file is list.js followed by its own source inside one function (editor.js has editor-choice.js between them). No bundler, no dependency.
+# Each built file is list.js followed by its own source inside one function (editor.js has editor-options.js, editor-units.js and editor-choice.js between them). No bundler, no dependency.
 #   bin/build            write the built files
 #   bin/build --verify   rebuild into a temp folder; exit 1 when a committed built file differs
 set -euo pipefail
@@ -15,7 +15,7 @@ build() {
 	local name=$1 out=$2
 	{
 		local parts="assets/src/list.js"
-		[ "$name" = editor ] && parts="$parts assets/src/editor-choice.js"
+		[ "$name" = editor ] && parts="$parts assets/src/editor-options.js assets/src/editor-units.js assets/src/editor-choice.js"
 		echo "/* Built by bin/build from $parts and assets/src/$name.js. Do not edit. */"
 		echo "( function () {"
 		echo "'use strict';"

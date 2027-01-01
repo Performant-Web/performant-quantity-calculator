@@ -12,7 +12,7 @@ The shared end-to-end tests every Performant plugin runs. They encode the factor
 | `autoload.spec.ts` | autoloaded options grow by at most 2 KB from before a first activation to after the main flow | present |
 | `frontend-zero.spec.ts` | no added front-end queries; time recorded, not gated (row 109) | present |
 | `textdomain.spec.ts` | no early text-domain loading notices in a non-English locale; our screen's heading and the calculator's Calculate button translated (test-only German file in `tests/e2e/fixtures/`) | present |
-| `a11y.spec.ts` | axe-core on each of our screens: no serious or critical violations | with the first screen |
+| `a11y.spec.ts` | axe-core on each of our screens and the calculator on a page: no serious or critical violations | present; the three editor tests wait for #179 (`test.fixme`) |
 | `admin-visual.spec.ts` | screenshots of our screens, left-to-right and right-to-left | with the first screen |
 | `no-email.spec.ts` | no `wp_mail()` call at all: activation, the main flow, saving a calculator, the product check, a shopper's add to cart and the Keep data setting (`tests/e2e/fixtures/mail-logger.php`) | present |
 | `upgrade.spec.ts` | upgrading from every released version keeps data and settings | after the first release |

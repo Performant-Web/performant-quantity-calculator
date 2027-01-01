@@ -1,4 +1,4 @@
-/* Built by bin/build from assets/src/list.js assets/src/editor-choice.js and assets/src/editor.js. Do not edit. */
+/* Built by bin/build from assets/src/list.js assets/src/editor-options.js assets/src/editor-units.js assets/src/editor-choice.js and assets/src/editor.js. Do not edit. */
 ( function () {
 'use strict';
 /*
@@ -163,14 +163,13 @@ function drawList( region, answer, labels, onTick ) {
 	region.appendChild( perfqtyEl( 'p', answer.note, 'perfqty-note' ) );
 }
 /*
- * Choice inputs and conditions in the editor (SPEC §8 F10): the Type select, the options table and
- * "Show only when". Built into assets/editor.js by bin/build, before editor.js, whose functions it uses.
+ * The options table of a choice input in the editor (SPEC §8 F10): read, add, move, remove, the key suggestion.
+ * Built into assets/editor.js by bin/build, before editor-choice.js and editor.js, whose functions it uses.
  * Settings come from perfqtyEditor.choice.
  */
-/* eslint-disable no-unused-vars -- Called from editor.js, which is built after this file into one function. */
-/* global perfqtySettings, perfqtyRows, perfqtyFieldName, perfqtySuggest, perfqtyRebuildTestFields, perfqtyIdFromName */
+/* eslint-disable no-unused-vars -- Called from editor-choice.js and editor.js, built after this file into one function. */
+/* global perfqtySettings, perfqtyRows, perfqtyFieldName, perfqtySuggest, perfqtyRebuildTestFields, perfqtyIdFromName, perfqtyRebuildChoices, perfqtyOptionTemplate */
 const perfqtyOptionTemplate = { row: null };
-const perfqtyUnitTemplate = { row: null };
 
 function perfqtyChoiceTexts() {
 	return perfqtySettings.choice.labels;
@@ -207,73 +206,6 @@ function perfqtyOptionsOf( inputRow ) {
 	return perfqtyOptionRows( inputRow )
 		.map( perfqtyOptionData )
 		.filter( ( data ) => ! perfqtyIsBlankOption( data ) );
-}
-
-// Rows' extra data for the test panel's definition: a choice's options, a line's condition.
-function perfqtyChoiceExtra( row, data ) {
-	if ( row.dataset.perfqtyType ) {
-		if ( perfqtyIsChoice( row ) ) {
-			data.options = perfqtyOptionsOf( row );
-		} else if ( row.dataset.perfqtyType === 'number' ) {
-			const units = perfqtyUnitsOf( row );
-			if ( units.length ) {
-				data.units = units;
-			}
-		}
-		return;
-	}
-	const sample = {};
-	row.querySelectorAll( '[data-perfqty-sample] [name]' ).forEach(
-		( field ) => {
-			sample[ /\[([a-z_]+)\]$/.exec( field.name )[ 1 ] ] = field.value;
-		}
-	);
-	if ( sample.product_id || sample.label || sample.max_per_order > 1 ) {
-		data.sample = sample;
-	}
-	const select = row.querySelector( '[data-perfqty-condition] select' );
-	if ( select && select.value !== '' ) {
-		data.show_if = {
-			input: select.value,
-			is: Array.from(
-				row.querySelectorAll(
-					'fieldset:not([disabled]) input[type="checkbox"]:checked'
-				)
-			).map( ( box ) => box.value ),
-		};
-	}
-}
-
-/* ---- The Type select ---- */
-
-function perfqtySetType( row ) {
-	const type = row.querySelector( '[name$="[type]"]' ).value;
-	const choice = type === 'choice';
-	const feet = type === 'feet_inches';
-	row.dataset.perfqtyType = type;
-	row.querySelector( '.perfqty-unit-cell' ).colSpan = choice ? 5 : 1;
-	row.querySelectorAll( '.perfqty-number [name]' ).forEach(
-		( field ) => ( field.disabled = choice )
-	);
-	// Feet and inches: the unit is "ft" and fixed, no whole numbers, no unit switch (F11).
-	const unit = row.querySelector( '[name$="[unit]"]' );
-	if ( feet ) {
-		unit.value = 'ft';
-		unit.dataset.perfqtyFeet = '1';
-	} else if ( unit.dataset.perfqtyFeet ) {
-		unit.value = '';
-		delete unit.dataset.perfqtyFeet;
-	}
-	unit.disabled = choice || feet;
-	row.querySelectorAll( '.perfqty-whole [name]' ).forEach(
-		( field ) => ( field.disabled = choice || feet )
-	);
-	row.querySelectorAll( '.perfqty-units [name]' ).forEach(
-		( field ) => ( field.disabled = type !== 'number' )
-	);
-	row.querySelectorAll( '.perfqty-choice [name]' ).forEach(
-		( field ) => ( field.disabled = ! choice )
-	);
 }
 
 /* ---- The options table ---- */
@@ -425,6 +357,189 @@ function perfqtySuggestOptionKey( field ) {
 	keyField.value = perfqtySuggest( field.value, taken, [] );
 	keyField.dataset.perfqtySuggested = keyField.value;
 }
+/*
+ * The "Other units" table of a number input in the editor (SPEC §8 F11): read, add, remove.
+ * Built into assets/editor.js by bin/build, before editor-choice.js and editor.js, whose functions it uses.
+ */
+/* eslint-disable no-unused-vars -- Called from editor-choice.js and editor.js, built after this file into one function. */
+/* global perfqtySettings, perfqtyFieldName, perfqtyIdFromName, perfqtyRebuildTestFields */
+const perfqtyUnitTemplate = { row: null };
+
+function perfqtyUnitRows( inputRow ) {
+	return Array.from(
+		inputRow.querySelectorAll( 'table[data-perfqty-units] > tbody > tr' )
+	);
+}
+
+// The other units an input holds, as the save reads them (untouched blank rows left out).
+function perfqtyUnitsOf( inputRow ) {
+	return perfqtyUnitRows( inputRow )
+		.map( ( row ) => {
+			const data = {};
+			row.querySelectorAll( '[name]' ).forEach( ( field ) => {
+				data[ perfqtyFieldName( field ) ] = field.value;
+			} );
+			return data;
+		} )
+		.filter( ( data ) => data.unit !== '' || data.factor !== '' );
+}
+
+function perfqtyRenumberUnits( inputRow ) {
+	perfqtyUnitRows( inputRow ).forEach( ( row, j ) => {
+		const fields = Array.from( row.querySelectorAll( '[name]' ) );
+		fields.forEach( ( field ) => {
+			field.name = field.name.replace(
+				/\[units\]\[\d+\]/,
+				'[units][' + j + ']'
+			);
+			field.id = perfqtyIdFromName( field.name );
+		} );
+		row.querySelectorAll( 'label' ).forEach(
+			( label, k ) => ( label.htmlFor = fields[ k ].id )
+		);
+	} );
+	const add = inputRow.querySelector( '[data-perfqty-add-unit]' );
+	if ( add ) {
+		add.disabled =
+			perfqtyUnitRows( inputRow ).length >= perfqtySettings.units.max;
+	}
+}
+
+function perfqtyUnitButton( row ) {
+	const button = document.createElement( 'button' );
+	button.type = 'button';
+	button.className = 'button';
+	button.dataset.perfqtyRemoveUnit = '1';
+	button.textContent = '\u00d7';
+	const name = row.querySelector( '[name$="[unit]"]' ).value;
+	button.setAttribute(
+		'aria-label',
+		perfqtySettings.units.labels.remove.replace(
+			'%s',
+			name || perfqtySettings.units.labels.unit
+		)
+	);
+	row.appendChild( document.createElement( 'td' ) ).appendChild( button );
+}
+
+function perfqtySetupUnits( inputRow ) {
+	const table = inputRow.querySelector( 'table[data-perfqty-units]' );
+	if ( ! table || table.dataset.perfqtyReady ) {
+		return;
+	}
+	table.dataset.perfqtyReady = '1';
+	table.tHead.rows[ 0 ].appendChild( document.createElement( 'th' ) );
+	perfqtyUnitRows( inputRow ).forEach( perfqtyUnitButton );
+	const add = document.createElement( 'button' );
+	add.type = 'button';
+	add.className = 'button';
+	add.dataset.perfqtyAddUnit = '1';
+	add.textContent = perfqtySettings.units.labels.addText;
+	table.after( add );
+	perfqtyRenumberUnits( inputRow );
+}
+
+function perfqtyAddUnit( inputRow ) {
+	const row = perfqtyUnitTemplate.row.cloneNode( true );
+	row.querySelectorAll( '[name]' ).forEach( ( field ) => {
+		field.value = '';
+		field.disabled = false;
+		field.removeAttribute( 'aria-invalid' );
+	} );
+	row.querySelectorAll( 'p.error-message' ).forEach( ( node ) =>
+		node.remove()
+	);
+	perfqtyUnitButton( row );
+	inputRow
+		.querySelector( 'table[data-perfqty-units] > tbody' )
+		.appendChild( row );
+	perfqtyRenumberUnits( inputRow );
+	row.querySelector( 'input' ).focus();
+	perfqtyRebuildTestFields();
+}
+
+function perfqtyRemoveUnit( button ) {
+	const inputRow = button.closest( 'tr[data-perfqty-type]' );
+	button.closest( 'tr' ).remove();
+	perfqtyRenumberUnits( inputRow );
+	inputRow.querySelector( '[data-perfqty-add-unit]' ).focus();
+	perfqtyRebuildTestFields();
+}
+/*
+ * Choice inputs and conditions in the editor (SPEC §8 F10): the Type select, the default and
+ * "Show only when", the click and change handlers. The options table is in editor-options.js and the
+ * units table in editor-units.js; all are built into assets/editor.js by bin/build, before editor.js.
+ * Settings come from perfqtyEditor.choice.
+ */
+/* eslint-disable no-unused-vars -- Called from editor.js, which is built after this file into one function. */
+/* global perfqtySettings, perfqtyRows, perfqtyFieldName, perfqtyRebuildTestFields, perfqtyOptionTemplate, perfqtyUnitTemplate, perfqtyChoiceTexts, perfqtyIsChoice, perfqtyOptionsOf, perfqtyOptionRows, perfqtyUnitsOf, perfqtyUnitRows, perfqtySetupOptions, perfqtySetupUnits, perfqtyRenumberOptions, perfqtyAddOption, perfqtyMoveOption, perfqtySuggestOptionKey, perfqtyAddUnit, perfqtyRemoveUnit */
+
+// Rows' extra data for the test panel's definition: a choice's options, a line's condition.
+function perfqtyChoiceExtra( row, data ) {
+	if ( row.dataset.perfqtyType ) {
+		if ( perfqtyIsChoice( row ) ) {
+			data.options = perfqtyOptionsOf( row );
+		} else if ( row.dataset.perfqtyType === 'number' ) {
+			const units = perfqtyUnitsOf( row );
+			if ( units.length ) {
+				data.units = units;
+			}
+		}
+		return;
+	}
+	const sample = {};
+	row.querySelectorAll( '[data-perfqty-sample] [name]' ).forEach(
+		( field ) => {
+			sample[ /\[([a-z_]+)\]$/.exec( field.name )[ 1 ] ] = field.value;
+		}
+	);
+	if ( sample.product_id || sample.label || sample.max_per_order > 1 ) {
+		data.sample = sample;
+	}
+	const select = row.querySelector( '[data-perfqty-condition] select' );
+	if ( select && select.value !== '' ) {
+		data.show_if = {
+			input: select.value,
+			is: Array.from(
+				row.querySelectorAll(
+					'fieldset:not([disabled]) input[type="checkbox"]:checked'
+				)
+			).map( ( box ) => box.value ),
+		};
+	}
+}
+
+/* ---- The Type select ---- */
+
+function perfqtySetType( row ) {
+	const type = row.querySelector( '[name$="[type]"]' ).value;
+	const choice = type === 'choice';
+	const feet = type === 'feet_inches';
+	row.dataset.perfqtyType = type;
+	row.querySelector( '.perfqty-unit-cell' ).colSpan = choice ? 5 : 1;
+	row.querySelectorAll( '.perfqty-number [name]' ).forEach(
+		( field ) => ( field.disabled = choice )
+	);
+	// Feet and inches: the unit is "ft" and fixed, no whole numbers, no unit switch (F11).
+	const unit = row.querySelector( '[name$="[unit]"]' );
+	if ( feet ) {
+		unit.value = 'ft';
+		unit.dataset.perfqtyFeet = '1';
+	} else if ( unit.dataset.perfqtyFeet ) {
+		unit.value = '';
+		delete unit.dataset.perfqtyFeet;
+	}
+	unit.disabled = choice || feet;
+	row.querySelectorAll( '.perfqty-whole [name]' ).forEach(
+		( field ) => ( field.disabled = choice || feet )
+	);
+	row.querySelectorAll( '.perfqty-units [name]' ).forEach(
+		( field ) => ( field.disabled = type !== 'number' )
+	);
+	row.querySelectorAll( '.perfqty-choice [name]' ).forEach(
+		( field ) => ( field.disabled = ! choice )
+	);
+}
 
 /* ---- The default and "Show only when" follow the options ---- */
 
@@ -530,109 +645,6 @@ function perfqtyChoiceControl( row, typed ) {
 	const fallback = row.querySelector( '.perfqty-default select' ).value;
 	select.value = typed || fallback;
 	return select;
-}
-
-/* ---- The other units table (F11) ---- */
-
-function perfqtyUnitRows( inputRow ) {
-	return Array.from(
-		inputRow.querySelectorAll( 'table[data-perfqty-units] > tbody > tr' )
-	);
-}
-
-// The other units an input holds, as the save reads them (untouched blank rows left out).
-function perfqtyUnitsOf( inputRow ) {
-	return perfqtyUnitRows( inputRow )
-		.map( ( row ) => {
-			const data = {};
-			row.querySelectorAll( '[name]' ).forEach( ( field ) => {
-				data[ perfqtyFieldName( field ) ] = field.value;
-			} );
-			return data;
-		} )
-		.filter( ( data ) => data.unit !== '' || data.factor !== '' );
-}
-
-function perfqtyRenumberUnits( inputRow ) {
-	perfqtyUnitRows( inputRow ).forEach( ( row, j ) => {
-		const fields = Array.from( row.querySelectorAll( '[name]' ) );
-		fields.forEach( ( field ) => {
-			field.name = field.name.replace(
-				/\[units\]\[\d+\]/,
-				'[units][' + j + ']'
-			);
-			field.id = perfqtyIdFromName( field.name );
-		} );
-		row.querySelectorAll( 'label' ).forEach(
-			( label, k ) => ( label.htmlFor = fields[ k ].id )
-		);
-	} );
-	const add = inputRow.querySelector( '[data-perfqty-add-unit]' );
-	if ( add ) {
-		add.disabled =
-			perfqtyUnitRows( inputRow ).length >= perfqtySettings.units.max;
-	}
-}
-
-function perfqtyUnitButton( row ) {
-	const button = document.createElement( 'button' );
-	button.type = 'button';
-	button.className = 'button';
-	button.dataset.perfqtyRemoveUnit = '1';
-	button.textContent = '\u00d7';
-	const name = row.querySelector( '[name$="[unit]"]' ).value;
-	button.setAttribute(
-		'aria-label',
-		perfqtySettings.units.labels.remove.replace(
-			'%s',
-			name || perfqtySettings.units.labels.unit
-		)
-	);
-	row.appendChild( document.createElement( 'td' ) ).appendChild( button );
-}
-
-function perfqtySetupUnits( inputRow ) {
-	const table = inputRow.querySelector( 'table[data-perfqty-units]' );
-	if ( ! table || table.dataset.perfqtyReady ) {
-		return;
-	}
-	table.dataset.perfqtyReady = '1';
-	table.tHead.rows[ 0 ].appendChild( document.createElement( 'th' ) );
-	perfqtyUnitRows( inputRow ).forEach( perfqtyUnitButton );
-	const add = document.createElement( 'button' );
-	add.type = 'button';
-	add.className = 'button';
-	add.dataset.perfqtyAddUnit = '1';
-	add.textContent = perfqtySettings.units.labels.addText;
-	table.after( add );
-	perfqtyRenumberUnits( inputRow );
-}
-
-function perfqtyAddUnit( inputRow ) {
-	const row = perfqtyUnitTemplate.row.cloneNode( true );
-	row.querySelectorAll( '[name]' ).forEach( ( field ) => {
-		field.value = '';
-		field.disabled = false;
-		field.removeAttribute( 'aria-invalid' );
-	} );
-	row.querySelectorAll( 'p.error-message' ).forEach( ( node ) =>
-		node.remove()
-	);
-	perfqtyUnitButton( row );
-	inputRow
-		.querySelector( 'table[data-perfqty-units] > tbody' )
-		.appendChild( row );
-	perfqtyRenumberUnits( inputRow );
-	row.querySelector( 'input' ).focus();
-	perfqtyRebuildTestFields();
-}
-
-function perfqtyRemoveUnit( button ) {
-	const inputRow = button.closest( 'tr[data-perfqty-type]' );
-	button.closest( 'tr' ).remove();
-	perfqtyRenumberUnits( inputRow );
-	inputRow.querySelector( '[data-perfqty-add-unit]' ).focus();
-	perfqtyRebuildTestFields();
 }
 
 // A row added by "Add input" or "Add item".
