@@ -202,6 +202,7 @@ final class EditorForm {
 		if ( null !== $error ) {
 			$attrs .= sprintf( ' aria-invalid="true" aria-describedby="perfqty-err-%s"', esc_attr( $slug ) );
 		}
+		$label = self::picker_label( $path, $label, $type );
 		printf( '<label for="%s"%s>%s</label> ', esc_attr( $id ), 'checkbox' === $type || 'product' === $type || str_contains( $path, '.' ) ? ' class="screen-reader-text"' : '', esc_html( $label ) );
 		if ( 'textarea' === $type ) {
 			printf( '<textarea %s rows="2" cols="60">%s</textarea>', $attrs, esc_textarea( self::text( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
@@ -222,6 +223,21 @@ final class EditorForm {
 		if ( null !== $error ) {
 			self::error( $slug, $error );
 		}
+	}
+
+	/**
+	 * A product picker's label names its row ("Product for item 2"), so the picker has a name of its own.
+	 *
+	 * @param string $path  Field path.
+	 * @param string $label The field's label.
+	 * @param string $type  Field type.
+	 */
+	private static function picker_label( string $path, string $label, string $type ): string {
+		if ( 'product' !== $type || ! preg_match( '/^lines\.(\d+)\./', $path, $m ) ) {
+			return $label;
+		}
+		/* translators: 1: a field's name ("Product" or "Sample product"), 2: the item's number */
+		return sprintf( __( '%1$s for item %2$d', 'performant-quantity-calculator-for-woocommerce' ), $label, (int) $m[1] + 1 );
 	}
 
 	/**

@@ -83,21 +83,24 @@ test.describe( 'axe-core on the admin screens', () => {
 		await expectNoSeriousViolation( page, '#wpbody-content', 'empty', testInfo );
 	} );
 
-	// Our editor has real violations (select2 sample pickers without a name, the arrow buttons' names against their
-	// visible text, 24-px targets), filed as an issue of its own; these three wait for it (#179).
 	for ( const title of [ 'Wall', 'Floor' ] ) {
-		test.fixme( `the ${ title } calculator's editor`, async ( { page }, testInfo ) => {
+		test( `the ${ title } calculator's editor`, async ( { page }, testInfo ) => {
 			await page.goto( editUrl( title ) );
-			await expect( page.locator( '[data-perfqty-rows="lines"]' ) ).toBeVisible();
+			await expect( page.locator( '[data-perfqty-rows="lines"]' ) ).toBeVisible( { timeout: 10_000 } );
+			await page.getByRole( 'button', { name: 'Add item' } ).click( { timeout: 10_000 } );
+			const addOption = page.getByRole( 'button', { name: 'Add option' } );
+			if ( await addOption.count() ) {
+				await addOption.first().click( { timeout: 10_000 } );
+			}
 			await expectNoSeriousViolation( page, '#wpbody-content', `editor-${ title }`, testInfo );
 		} );
 	}
 
-	test.fixme( 'the editor with a field error showing', async ( { page }, testInfo ) => {
+	test( 'the editor with a field error showing', async ( { page }, testInfo ) => {
 		await page.goto( editUrl( 'Wall' ) );
 		await page.locator( '#perfqty-f-lines-0-formula' ).fill( 'length *' );
 		await page.locator( '#publish' ).click();
-		await expect( page.locator( '#wpbody-content .notice' ).first() ).toBeVisible();
+		await expect( page.locator( '#wpbody-content .notice' ).first() ).toBeVisible( { timeout: 10_000 } );
 		await expectNoSeriousViolation( page, '#wpbody-content', 'editor-error', testInfo );
 	} );
 } );

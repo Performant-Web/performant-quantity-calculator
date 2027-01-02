@@ -26,6 +26,18 @@
 	line-height: 24px;
 }
 
+/* WCAG 2.2 target size: every move button and option-row input is at least 24 x 24 px, with room between targets. */
+#perfqty-calculator :is([data-perfqty-action], [data-perfqty-option-action]) {
+	min-inline-size: 24px;
+	min-block-size: 26px;
+	margin-inline-end: 4px;
+}
+
+#perfqty-calculator .perfqty-options :is(input[type="text"], select) {
+	min-block-size: 30px;
+	margin-block: 2px;
+}
+
 /* The checkbox columns and the row-button column. */
 #perfqty-calculator [data-perfqty-rows="inputs"] :is(th, td):nth-child(7),
 #perfqty-calculator [data-perfqty-rows="lines"] :is(th, td):nth-child(4) {

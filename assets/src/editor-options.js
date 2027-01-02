@@ -46,6 +46,21 @@ function perfqtyOptionsOf( inputRow ) {
 
 /* ---- The options table ---- */
 
+// A row button: the visible text hidden from screen readers, and the full name (which contains it) in its place.
+function perfqtyButtonContent( button, visible, name ) {
+	const shown = document.createElement( 'span' );
+	shown.setAttribute( 'aria-hidden', 'true' );
+	shown.textContent = visible;
+	const hidden = document.createElement( 'span' );
+	hidden.className = 'screen-reader-text';
+	hidden.textContent = name;
+	button.replaceChildren( shown, hidden );
+}
+
+function perfqtyButtonName( button, name ) {
+	button.querySelector( '.screen-reader-text' ).textContent = name;
+}
+
 function perfqtyOptionName( optionRow ) {
 	const label = optionRow.querySelector( '[name$="[label]"]' ).value.trim();
 	return label || perfqtyChoiceTexts().option;
@@ -69,8 +84,8 @@ function perfqtyRenumberOptions( inputRow ) {
 		optionRow
 			.querySelectorAll( '[data-perfqty-option-action]' )
 			.forEach( ( button ) => {
-				button.setAttribute(
-					'aria-label',
+				perfqtyButtonName(
+					button,
 					perfqtyChoiceTexts()[
 						button.dataset.perfqtyOptionAction
 					].replace( '%s', perfqtyOptionName( optionRow ) )
@@ -102,7 +117,8 @@ function perfqtyOptionButtons( optionRow ) {
 		button.type = 'button';
 		button.className = 'button';
 		button.dataset.perfqtyOptionAction = action;
-		button.textContent = perfqtySettings.labels[ action + 'Text' ];
+		const text = perfqtySettings.labels[ action + 'Text' ];
+		perfqtyButtonContent( button, text, text );
 		cell.append( button, ' ' );
 	} );
 	optionRow.appendChild( cell );

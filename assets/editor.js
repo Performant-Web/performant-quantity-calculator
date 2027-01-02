@@ -210,6 +210,21 @@ function perfqtyOptionsOf( inputRow ) {
 
 /* ---- The options table ---- */
 
+// A row button: the visible text hidden from screen readers, and the full name (which contains it) in its place.
+function perfqtyButtonContent( button, visible, name ) {
+	const shown = document.createElement( 'span' );
+	shown.setAttribute( 'aria-hidden', 'true' );
+	shown.textContent = visible;
+	const hidden = document.createElement( 'span' );
+	hidden.className = 'screen-reader-text';
+	hidden.textContent = name;
+	button.replaceChildren( shown, hidden );
+}
+
+function perfqtyButtonName( button, name ) {
+	button.querySelector( '.screen-reader-text' ).textContent = name;
+}
+
 function perfqtyOptionName( optionRow ) {
 	const label = optionRow.querySelector( '[name$="[label]"]' ).value.trim();
 	return label || perfqtyChoiceTexts().option;
@@ -233,8 +248,8 @@ function perfqtyRenumberOptions( inputRow ) {
 		optionRow
 			.querySelectorAll( '[data-perfqty-option-action]' )
 			.forEach( ( button ) => {
-				button.setAttribute(
-					'aria-label',
+				perfqtyButtonName(
+					button,
 					perfqtyChoiceTexts()[
 						button.dataset.perfqtyOptionAction
 					].replace( '%s', perfqtyOptionName( optionRow ) )
@@ -266,7 +281,8 @@ function perfqtyOptionButtons( optionRow ) {
 		button.type = 'button';
 		button.className = 'button';
 		button.dataset.perfqtyOptionAction = action;
-		button.textContent = perfqtySettings.labels[ action + 'Text' ];
+		const text = perfqtySettings.labels[ action + 'Text' ];
+		perfqtyButtonContent( button, text, text );
 		cell.append( button, ' ' );
 	} );
 	optionRow.appendChild( cell );
@@ -716,7 +732,7 @@ function perfqtyChoiceSetup() {
  * The calculator editor: row buttons, key suggestions and the test panel (SPEC §8 F1).
  * Built with list.js into assets/editor.js by bin/build. Settings come from perfqtyEditor.
  */
-/* global drawList, perfqtyTicked, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices */
+/* global drawList, perfqtyTicked, perfqtyChoiceExtra, perfqtyChoiceRowAdded, perfqtyChoiceSetup, perfqtyChoiceControl, perfqtyRebuildChoices, perfqtyButtonName, perfqtyButtonContent */
 const perfqtySettings = window.perfqtyEditor;
 const perfqtyReserved = [
 	'ceil',
@@ -801,6 +817,28 @@ function perfqtyDefinition() {
 
 /* ---- Rows ---- */
 
+// WooCommerce's product picker draws a select2 box with no name of its own: name it by its (screen-reader) label.
+function perfqtyNamePickers( root ) {
+	root.querySelectorAll( 'select.wc-product-search' ).forEach( ( select ) => {
+		const label = root.querySelector( 'label[for="' + select.id + '"]' );
+		const box = select.parentNode.querySelector(
+			'.select2-selection__rendered'
+		);
+		if ( label && box ) {
+			// Write only what changed: the observer below watches this table, so a rewrite would trigger itself forever.
+			const text = label.textContent.replace(
+				/\d+/,
+				select.name.match( /\[(\d+)\]/ )[ 1 ] * 1 + 1
+			);
+			if ( label.textContent !== text ) {
+				label.textContent = text;
+			}
+			label.id = select.id + '-label';
+			box.setAttribute( 'aria-labelledby', label.id );
+		}
+	} );
+}
+
 function perfqtyRenumber( group ) {
 	const singular = perfqtySettings.singular[ group ];
 	perfqtyRows( group ).forEach( ( row, i ) => {
@@ -819,12 +857,13 @@ function perfqtyRenumber( group ) {
 				field.id = id;
 			}
 		} );
+		perfqtyNamePickers( row );
 		row.querySelectorAll( ':scope > td > [data-perfqty-action]' ).forEach(
 			( button ) => {
 				const text =
 					perfqtySettings.labels[ button.dataset.perfqtyAction ];
-				button.setAttribute(
-					'aria-label',
+				perfqtyButtonName(
+					button,
 					text
 						.replace( '%1$s', singular )
 						.replace( '%2$d', String( i + 1 ) )
@@ -851,7 +890,7 @@ function perfqtyButton( action, text ) {
 	button.type = 'button';
 	button.className = 'button';
 	button.dataset.perfqtyAction = action;
-	button.textContent = text;
+	perfqtyButtonContent( button, text, text );
 	return button;
 }
 
@@ -966,6 +1005,7 @@ function perfqtySetupRows( group ) {
 		perfqtyRenumber( group );
 		perfqtyChoiceRowAdded( group, row );
 		window.jQuery( document.body ).trigger( 'wc-enhanced-select-init' );
+		perfqtyNamePickers( row );
 		row.querySelector( 'input[type="text"], select' )?.focus();
 		perfqtyRebuildTestFields();
 	} );
@@ -973,6 +1013,12 @@ function perfqtySetupRows( group ) {
 		perfqtyOnRowClick( event, group )
 	);
 	perfqtyRenumber( group );
+	// WooCommerce's script draws the pickers, maybe after ours: name each box as it appears.
+	new window.MutationObserver( () => perfqtyNamePickers( table ) ).observe(
+		table,
+		{ childList: true, subtree: true }
+	);
+	perfqtyNamePickers( table );
 }
 
 /* ---- Key suggestions ---- */
