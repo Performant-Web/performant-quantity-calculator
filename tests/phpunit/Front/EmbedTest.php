@@ -108,8 +108,7 @@ class EmbedTest extends WP_UnitTestCase {
 	}
 
 	public function test_without_woocommerce_prints_nothing_but_stays_registered() {
-		$flag = new \ReflectionProperty( Plugin::class, 'woocommerce_ready' );
-		$flag->setAccessible( true );
+		$flag = perfqty_accessible( new \ReflectionProperty( Plugin::class, 'woocommerce_ready' ) );
 		$flag->setValue( null, false );
 		try {
 			$this->assertSame( '', Embed::render( $this->ids['calculators']['wall'] ) );

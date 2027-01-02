@@ -121,8 +121,7 @@ class EditorTest extends WP_UnitTestCase {
 	 * The caps editor.js gets are the caps Definition enforces, so the two cannot drift (SPEC §6.9, §9).
 	 */
 	public function test_script_caps_are_the_definition_caps() {
-		$method = new \ReflectionMethod( Editor::class, 'script_settings' );
-		$method->setAccessible( true );
+		$method   = perfqty_accessible( new \ReflectionMethod( Editor::class, 'script_settings' ) );
 		$settings = $method->invoke( null, $this->ids['calculators']['wall'] );
 
 		$this->assertSame( Definition::MAX_INPUTS, $settings['caps']['inputs'] );
